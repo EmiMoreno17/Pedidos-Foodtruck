@@ -1,0 +1,16 @@
+# Dependencias
+node_modules/
+
+# Variables de entorno
+.env
+.env.*
+
+# Permitir archivo de ejemplo
+!.env.example
+
+# Archivos del sistema
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log

@@ -1,0 +1,276 @@
+# CLAUDE.md
+
+## 1. Descripción del proyecto
+
+Estamos desarrollando una aplicación web full-stack para gestionar
+los pedidos de un Food Truck.
+
+La aplicación permitirá registrar pedidos, consultar los pedidos
+existentes, visualizar los pedidos pendientes y avanzar sus estados
+de preparación.
+
+El desarrollo debe respetar los requisitos funcionales y técnicos
+definidos para el proyecto integrador.
+
+## 2. Stack tecnológico
+
+Utilizar exclusivamente el stack MERN:
+
+- MongoDB Atlas: base de datos en la nube.
+- Mongoose: modelado y conexión con MongoDB Atlas.
+- Express: framework para el backend.
+- React: biblioteca para el frontend.
+- Node.js: entorno de ejecución del backend.
+
+## 3. Estructura del proyecto
+
+El repositorio debe contener dos carpetas principales:
+
+- `backend/`: API REST, conexión con MongoDB, modelos, lógica
+  de negocio y pruebas.
+- `frontend/`: interfaz de usuario y consumo de la API.
+
+### Backend
+
+Organizar el código utilizando las siguientes capas:
+
+- `routes/`: definición de rutas y endpoints.
+- `controllers/`: recepción de solicitudes y envío de respuestas.
+- `services/`: lógica de negocio y reglas del sistema.
+- `models/`: modelos y esquemas de Mongoose.
+- `config/`: configuración y conexión con la base de datos.
+
+### Frontend
+
+Organizar los componentes y funcionalidades de React de manera
+modular.
+
+Utilizar una capa de servicios para centralizar las solicitudes
+HTTP al backend.
+
+## 4. Modelo principal: Pedido
+
+El sistema tendrá un modelo principal llamado `Pedido`, compuesto
+por los siguientes campos:
+
+- cliente
+- items:
+  - nombre
+  - cantidad
+  - precioUnitario
+- total
+- estado
+- fecha
+
+El total debe calcularse en el backend a partir de los ítems
+del pedido.
+
+### Definición de los campos
+
+| Campo | Tipo | Reglas |
+|---|---|---|
+| `cliente` | texto | Obligatorio. Un único campo con nombre y apellido (por ejemplo, `"Juan Pérez"`). Máximo 50 caracteres. |
+| `items` | lista | Obligatoria. Al menos un ítem. |
+| `items[].nombre` | texto | Obligatorio. Máximo 50 caracteres. |
+| `items[].cantidad` | entero | Obligatoria. Número entero mayor a cero. |
+| `items[].precioUnitario` | entero | Obligatorio. Número entero mayor a cero. No se aceptan decimales. |
+| `total` | entero | Calculado por el backend: suma de `cantidad × precioUnitario`. Sin redondeo, porque todos los valores son enteros. |
+| `estado` | texto | Uno de: `recibido`, `en_preparacion`, `listo`, `entregado`. |
+| `fecha` | fecha | Se usa `createdAt`, generado por las marcas de tiempo automáticas de Mongoose (`timestamps`). |
+
+Los estados se guardan con su valor interno (`en_preparacion`).
+El texto para mostrar en pantalla (por ejemplo, "En preparación")
+se define únicamente en el frontend.
+
+## 5. Reglas de negocio
+
+Implementar los siguientes endpoints de negocio:
+
+### Crear un pedido
+
+- Requiere un cliente y al menos un ítem válido.
+- Las cantidades y los precios unitarios deben ser mayores a cero.
+- El total debe calcularse en el backend.
+- No aceptar el total enviado por el frontend como valor válido.
+- El estado inicial debe ser `recibido`.
+- Registrar la fecha de creación.
+- Existe un único endpoint de creación (`POST`), que aplica todas
+  estas validaciones. No habrá un segundo endpoint de creación
+  sin validaciones.
+
+### Avanzar el estado de un pedido
+
+Los estados deben avanzar exclusivamente en este orden:
+
+`recibido → en_preparacion → listo → entregado`
+
+- El frontend envía el estado destino en el cuerpo de la
+  solicitud (por ejemplo, `{ "estado": "listo" }`) y el backend
+  verifica que sea exactamente el estado siguiente al actual.
+- No permitir saltar estados.
+- No permitir retroceder estados.
+- No permitir avanzar un pedido que ya está entregado.
+- Informar claramente los errores de transición.
+- Proteger el avance contra solicitudes simultáneas (por ejemplo,
+  dos clics a la vez): actualizar el pedido solo si su estado
+  sigue siendo el que se leyó. Si cambió, responder con error
+  en lugar de saltar un estado.
+
+### Listar pedidos pendientes
+
+- Mostrar todos los pedidos cuyo estado no sea `entregado`.
+- Ordenarlos desde el más antiguo hasta el más nuevo
+  (`createdAt` ascendente).
+
+### Operaciones adicionales del modelo
+
+Además de los endpoints de negocio, permitir crear y listar
+pedidos.
+
+- La creación es el mismo endpoint `POST` de "Crear un pedido".
+- El listado de todos los pedidos se ordena del más nuevo al
+  más antiguo (`createdAt` descendente).
+
+## 6. Reglas para el desarrollo
+
+- Antes de modificar o crear código, analizar el proyecto existente.
+- Antes de implementar una funcionalidad, presentar un plan
+  detallado y esperar mi aprobación.
+- Trabajar de manera incremental, siguiendo las historias de
+  usuario definidas en Trello.
+- No implementar funcionalidades que no hayan sido solicitadas.
+- No modificar el alcance del proyecto por iniciativa propia.
+- No instalar paquetes ni dependencias sin solicitar autorización.
+- No modificar ni eliminar tests para conseguir que pasen.
+- No ocultar errores ni utilizar soluciones temporales para
+  aparentar que una funcionalidad funciona.
+- Explicar las decisiones técnicas importantes.
+- Priorizar un código claro, modular y fácil de mantener.
+
+## 7. Backend y API
+
+- Respetar la separación entre rutas, controladores, servicios
+  y modelos.
+- Utilizar códigos HTTP adecuados para cada respuesta.
+- Mantener un formato consistente para las respuestas exitosas
+  y los errores.
+- Validar los datos recibidos antes de ejecutar la lógica
+  de negocio.
+- Manejar adecuadamente los errores y las excepciones.
+
+### Validaciones
+
+- Validar a mano en la capa `services/`, complementado con los
+  validadores del esquema de Mongoose.
+- No usar librerías de validación adicionales.
+
+### Rutas y códigos HTTP
+
+Cada ruta se implementa en la etapa de su historia de usuario.
+
+| Método y ruta | Uso | Respuestas |
+|---|---|---|
+| `GET /api/health` | Verificar que el servidor está en funcionamiento | 200 `{ "data": { "estado": "ok" } }` |
+| `POST /api/pedidos` | Crear un pedido | 201 creado · 400 datos inválidos |
+| `GET /api/pedidos` | Listar todos los pedidos | 200 |
+| `GET /api/pedidos/pendientes` | Listar pedidos pendientes | 200 |
+| `PATCH /api/pedidos/:id/estado` | Avanzar el estado (cuerpo: `{ "estado": "<estado destino>" }`) | 200 avanzado · 400 id inválido, estado faltante o inexistente · 404 no existe · 409 transición inválida (saltar, retroceder o pedido ya entregado) o estado modificado por otra solicitud |
+
+Cualquier error no previsto responde 500.
+
+### Formato de las respuestas
+
+- Éxito: `{ "data": ... }`
+- Error: `{ "error": { "mensaje": "...", "detalles": ... } }`
+
+`detalles` es opcional y se usa, por ejemplo, para indicar qué
+campos no pasaron la validación.
+
+## 8. Frontend
+
+- Utilizar React con Vite.
+- Mostrar los estados con texto legible (por ejemplo,
+  `en_preparacion` → "En preparación"). Esta conversión se
+  define únicamente en el frontend.
+- Consumir la API mediante una capa de servicios.
+- No colocar directamente las solicitudes HTTP dentro de
+  los componentes.
+- Contemplar los estados de carga, vacío y error.
+- Mostrar mensajes claros al usuario.
+- Mantener una interfaz sencilla y funcional.
+
+## 9. Testing
+
+Herramientas:
+
+- Backend: Jest y supertest.
+- Frontend: Vitest y React Testing Library.
+
+Las pruebas automáticas se implementan en una etapa final,
+después de las historias de usuario. Hasta entonces, cada
+historia se verifica manualmente (solicitudes a la API o prueba
+en pantalla) y se informa el resultado obtenido.
+
+- Implementar pruebas para los endpoints de negocio.
+- Contemplar los casos exitosos y los casos borde.
+- Implementar pruebas de componentes del frontend.
+- Una vez que existan pruebas, ejecutarlas después de cada
+  implementación.
+- Si una prueba falla, investigar la causa real antes de
+  modificar el código.
+- Nunca modificar una prueba únicamente para que pase.
+
+## 10. Seguridad y variables de entorno
+
+- No incluir contraseñas, claves, tokens ni credenciales
+  en el código.
+- Utilizar variables de entorno para la configuración sensible.
+- Mantener los archivos `.env` fuera del repositorio.
+- Incluir un archivo `.env.example` con los nombres de las
+  variables necesarias y valores de ejemplo.
+- Verificar que `.env` esté incluido en `.gitignore`.
+
+## 11. Forma de trabajo con Claude
+
+Los criterios de aceptación de cada historia están en la
+descripción de su tarjeta en el tablero de Trello
+"Food Truck Tablero".
+
+Las tarjetas avanzan por las listas del tablero:
+`backlog → Por hacer → En progreso → En revisión → Hecho`.
+
+Para cada historia de usuario:
+
+1. Analizar la historia y sus criterios de aceptación.
+2. Revisar el código existente y las dependencias.
+3. Presentar un plan de implementación.
+4. Esperar mi aprobación antes de escribir código.
+5. Implementar únicamente lo aprobado.
+6. Ejecutar y revisar los tests correspondientes (o, hasta la
+   etapa de testing, verificar manualmente).
+7. Informar qué archivos fueron creados o modificados.
+8. Explicar los resultados y los problemas encontrados.
+
+El usuario toma las decisiones finales sobre el alcance,
+la arquitectura y las funcionalidades del proyecto.
+
+## 12. Git
+
+- Realizar un commit por historia de usuario.
+- No hacer commits sin la aprobación del usuario.
+
+## 13. Comandos del proyecto
+
+### Backend (desde `backend/`)
+
+Requiere Node.js 22.9 o superior y un archivo `backend/.env`
+creado a partir de `backend/.env.example`.
+
+- `npm install`: instala las dependencias.
+- `npm run dev`: inicia el servidor en modo desarrollo
+  (se reinicia al guardar cambios).
+- `npm start`: inicia el servidor.
+
+### Frontend
+
+Pendiente: se completa cuando exista el proyecto de `frontend/`.
