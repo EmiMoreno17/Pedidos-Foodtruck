@@ -251,7 +251,9 @@ campos no pasaron la validación.
 
 Herramientas:
 
-- Backend: Jest y supertest.
+- Backend: Jest, supertest y mongodb-memory-server (instancia
+  temporal de MongoDB, aislada de Atlas: los tests nunca se
+  conectan a la base real).
 - Frontend: Vitest y React Testing Library.
 
 Las pruebas automáticas se implementan en una etapa final,
@@ -329,6 +331,10 @@ la arquitectura y las funcionalidades del proyecto.
   frontend y de sus historias de usuario.
 - El cambio de backend necesario para el frontend (habilitar CORS)
   también se hace en la rama `frontend`.
+- Los tests del backend se desarrollan en la rama
+  `feature/backend-tests`, creada a partir de `frontend` (que ya
+  contiene el catálogo de productos). Con la aprobación del
+  usuario, se mergea en `frontend`.
 - Antes del merge, la rama debe tener sus tests desarrollados y
   ejecutados (ver sección 9).
 - Cuando el frontend esté terminado y el usuario lo apruebe,
@@ -346,6 +352,8 @@ creado a partir de `backend/.env.example`.
 - `npm run dev`: inicia el servidor en modo desarrollo
   (se reinicia al guardar cambios).
 - `npm start`: inicia el servidor.
+- `npm test`: ejecuta los tests del backend con una instancia
+  temporal de MongoDB (no usa `.env` ni Atlas).
 
 ### Frontend (desde `frontend/`)
 
