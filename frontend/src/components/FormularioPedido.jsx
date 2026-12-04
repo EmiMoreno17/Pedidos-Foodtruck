@@ -1,21 +1,21 @@
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { CampoFormulario } from './CampoFormulario.jsx';
 import { FilaItem } from './FilaItem.jsx';
 import { Mensaje } from './Mensaje.jsx';
 import { crearPedido } from '../services/pedidosService.js';
 import { formatearPrecio } from '../utils/formato.js';
 import { LARGO_MAXIMO_TEXTO } from '../utils/validaciones.js';
-import { totalEstimado, validarPedido } from '../utils/validarPedido.js';
+import { indexarProductos, totalEstimado, validarPedido } from '../utils/validarPedido.js';
 
 // Identificador para la key de React de cada fila (no se envía al backend).
 let ultimoIdItem = 0;
 function nuevoItem() {
   ultimoIdItem += 1;
-  return { id: ultimoIdItem, nombre: '', cantidad: '1', precioUnitario: '' };
+  return { id: ultimoIdItem, productoId: '', cantidad: '1' };
 }
 
 // Campos del formulario donde se puede mostrar un error al lado del dato.
-const CAMPO_VISIBLE = /^(cliente|items|items\[\d+\]\.(nombre|cantidad|precioUnitario))$/;
+const CAMPO_VISIBLE = /^(cliente|items|items\[\d+\]\.(productoId|cantidad))$/;
 
 // Separa los detalles de error del backend en los que se muestran junto a un campo
 // y los que se muestran en el aviso general.
@@ -44,9 +44,16 @@ function sinErroresDeItems(errores) {
   return quitarErrores(errores, (campo) => campo.startsWith('items'));
 }
 
-// Formulario para registrar un pedido (HU-05).
-// onPedidoCreado(pedido) se llama con el pedido que devolvió el backend.
-export function FormularioPedido({ onPedidoCreado }) {
+// Formulario para registrar un pedido eligiendo productos del catálogo (HU-05 y HU-10).
+// - productos, cargandoProductos, errorProductos, onRecargarProductos: estado de la consulta del catálogo.
+// - onPedidoCreado(pedido) se llama con el pedido que devolvió el backend.
+export function FormularioPedido({
+  productos,
+  cargandoProductos,
+  errorProductos,
+  onRecargarProductos,
+  onPedidoCreado,
+}) {
   const [cliente, setCliente] = useState('');
   const [items, setItems] = useState(() => [nuevoItem()]);
   const [errores, setErrores] = useState({});
@@ -54,6 +61,18 @@ export function FormularioPedido({ onPedidoCreado }) {
   const [enviando, setEnviando] = useState(false);
   // Evita un segundo envío si se hace doble clic antes de que se actualice la pantalla.
   const enviandoRef = useRef(false);
+
+  // Precios y opciones de la lista, siempre con los datos actuales del catálogo.
+  const productosPorId = useMemo(() => indexarProductos(productos), [productos]);
+  const opcionesProductos = useMemo(
+    () =>
+      (productos ?? []).map((producto) => ({
+        valor: producto._id,
+        texto: `${producto.nombre} — ${formatearPrecio(producto.precio)}`,
+      })),
+    [productos]
+  );
+  const hayProductos = opcionesProductos.length > 0;
 
   function cambiarCliente(valor) {
     setCliente(valor);
@@ -90,7 +109,7 @@ export function FormularioPedido({ onPedidoCreado }) {
       return;
     }
 
-    const { errores: erroresLocales, datos, valido } = validarPedido({ cliente, items });
+    const { errores: erroresLocales, datos, valido } = validarPedido({ cliente, items }, productosPorId);
     if (!valido) {
       setErrores(erroresLocales);
       setAviso({ tipo: 'error', texto: 'Revisá los datos marcados antes de registrar el pedido.' });
@@ -122,11 +141,18 @@ export function FormularioPedido({ onPedidoCreado }) {
     }
   }
 
-  const total = totalEstimado(items);
+  const total = totalEstimado(items, productosPorId);
 
   return (
     <form className="formulario-pedido" onSubmit={registrar} noValidate>
-      <fieldset className="formulario-contenido" disabled={enviando}>
+      <EstadoCatalogo
+        productos={productos}
+        cargando={cargandoProductos}
+        error={errorProductos}
+        onReintentar={onRecargarProductos}
+      />
+
+      <fieldset className="formulario-contenido" disabled={enviando || !hayProductos}>
         <CampoFormulario
           id="cliente"
           etiqueta="Cliente (nombre y apellido)"
@@ -145,10 +171,11 @@ export function FormularioPedido({ onPedidoCreado }) {
               key={item.id}
               numero={indice + 1}
               item={item}
+              opcionesProductos={opcionesProductos}
+              productosPorId={productosPorId}
               errores={{
-                nombre: errores[`items[${indice}].nombre`],
+                productoId: errores[`items[${indice}].productoId`],
                 cantidad: errores[`items[${indice}].cantidad`],
-                precioUnitario: errores[`items[${indice}].precioUnitario`],
               }}
               puedeQuitar={items.length > 1}
               onCambiar={(campo, valor) => cambiarItem(indice, campo, valor)}
@@ -186,4 +213,30 @@ export function FormularioPedido({ onPedidoCreado }) {
       )}
     </form>
   );
+}
+
+// Aviso sobre el catálogo cuando todavía no se pueden elegir productos:
+// mientras carga por primera vez, si no se pudo cargar o si está vacío.
+function EstadoCatalogo({ productos, cargando, error, onReintentar }) {
+  if (productos === null && cargando) {
+    return <Mensaje>Cargando productos del catálogo…</Mensaje>;
+  }
+  if (productos === null && error) {
+    return (
+      <Mensaje tipo="error">
+        No se pudieron cargar los productos del catálogo: {error.message}{' '}
+        <button type="button" className="boton boton-secundario boton-chico" onClick={onReintentar}>
+          Reintentar
+        </button>
+      </Mensaje>
+    );
+  }
+  if (productos?.length === 0) {
+    return (
+      <Mensaje>
+        Todavía no hay productos en el catálogo. Cargalos primero en la sección «Productos».
+      </Mensaje>
+    );
+  }
+  return null;
 }

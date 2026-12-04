@@ -137,7 +137,8 @@ body {
   font-weight: 600;
 }
 
-.campo input {
+.campo input,
+.campo select {
   font: inherit;
   padding: 8px 10px;
   border: 1px solid var(--color-borde);
@@ -145,7 +146,8 @@ body {
   background: #fff;
 }
 
-.campo input[aria-invalid='true'] {
+.campo input[aria-invalid='true'],
+.campo select[aria-invalid='true'] {
   border-color: var(--color-error-texto);
 }
 
@@ -203,7 +205,7 @@ body {
   flex: 1 1 120px;
 }
 
-.fila-item-subtotal {
+.fila-item-dato {
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -211,7 +213,11 @@ body {
   font-size: 0.875rem;
 }
 
-.fila-item-subtotal strong {
+.fila-item-dato span {
+  font-weight: 600;
+}
+
+.fila-item-dato strong {
   font-size: 1rem;
   padding: 8px 0;
 }

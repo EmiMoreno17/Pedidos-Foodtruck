@@ -32,7 +32,12 @@ function App() {
 
         <section className="seccion" aria-labelledby="titulo-nuevo-pedido">
           <h2 id="titulo-nuevo-pedido">Nuevo pedido</h2>
-          <FormularioPedido />
+          <FormularioPedido
+            productos={catalogo.datos}
+            cargandoProductos={catalogo.cargando}
+            errorProductos={catalogo.error}
+            onRecargarProductos={catalogo.recargar}
+          />
         </section>
       </main>
     </div>

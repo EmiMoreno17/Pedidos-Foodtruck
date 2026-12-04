@@ -12,17 +12,14 @@ export function listarPendientes() {
   return solicitar('/pedidos/pendientes');
 }
 
-// POST /pedidos: solo envía cliente e ítems. El total lo calcula el backend.
+// POST /pedidos: solo envía el cliente y, por cada ítem, el producto y la cantidad.
+// El nombre, el precio y el total los toma o calcula el backend a partir del catálogo.
 export function crearPedido({ cliente, items }) {
   return solicitar('/pedidos', {
     metodo: 'POST',
     cuerpo: {
       cliente,
-      items: items.map(({ nombre, cantidad, precioUnitario }) => ({
-        nombre,
-        cantidad,
-        precioUnitario,
-      })),
+      items: items.map(({ productoId, cantidad }) => ({ productoId, cantidad })),
     },
   });
 }
