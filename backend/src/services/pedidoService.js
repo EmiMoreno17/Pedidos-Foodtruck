@@ -103,6 +103,16 @@ export async function listarPedidos() {
   return Pedido.find().sort({ createdAt: -1, _id: -1 }).lean();
 }
 
+// Último estado de la secuencia: los pedidos en este estado ya no están pendientes.
+const ESTADO_ENTREGADO = ESTADOS[ESTADOS.length - 1];
+
+// Devuelve los pedidos que todavía no fueron entregados, del más antiguo al más nuevo.
+export async function listarPendientes() {
+  return Pedido.find({ estado: { $ne: ESTADO_ENTREGADO } })
+    .sort({ createdAt: 1, _id: 1 })
+    .lean();
+}
+
 // Formato de los ids de MongoDB: 24 caracteres hexadecimales.
 const esIdValido = (id) => typeof id === 'string' && /^[0-9a-fA-F]{24}$/.test(id);
 
