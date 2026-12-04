@@ -96,3 +96,9 @@ export async function crearPedido(datos) {
     total,
   });
 }
+
+// Devuelve todos los pedidos (pendientes y entregados), del más nuevo al más antiguo.
+// El _id desempata los pedidos creados en el mismo milisegundo, para que el orden sea siempre el mismo.
+export async function listarPedidos() {
+  return Pedido.find().sort({ createdAt: -1, _id: -1 }).lean();
+}
