@@ -186,6 +186,14 @@ Cualquier error no previsto responde 500.
 `detalles` es opcional y se usa, por ejemplo, para indicar qué
 campos no pasaron la validación.
 
+- Errores de validación (400): `detalles` es una lista de
+  `{ "campo": "...", "mensaje": "..." }`.
+- Transiciones de estado inválidas (409): `detalles` es un objeto
+  `{ "estadoActual", "estadoSolicitado", "estadoSiguiente" }`
+  (`estadoSiguiente` es `null` si el pedido ya fue entregado).
+- Solicitar el mismo estado en el que ya está el pedido también
+  es una transición inválida (409).
+
 ## 8. Frontend
 
 - Utilizar React con Vite.

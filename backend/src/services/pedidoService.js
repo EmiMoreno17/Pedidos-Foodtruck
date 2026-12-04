@@ -1,4 +1,4 @@
-import Pedido, { LARGO_MAXIMO_TEXTO } from '../models/Pedido.js';
+import Pedido, { ESTADOS, LARGO_MAXIMO_TEXTO } from '../models/Pedido.js';
 import { HttpError } from '../utils/HttpError.js';
 
 const esObjeto = (valor) => typeof valor === 'object' && valor !== null && !Array.isArray(valor);
@@ -101,4 +101,72 @@ export async function crearPedido(datos) {
 // El _id desempata los pedidos creados en el mismo milisegundo, para que el orden sea siempre el mismo.
 export async function listarPedidos() {
   return Pedido.find().sort({ createdAt: -1, _id: -1 }).lean();
+}
+
+// Formato de los ids de MongoDB: 24 caracteres hexadecimales.
+const esIdValido = (id) => typeof id === 'string' && /^[0-9a-fA-F]{24}$/.test(id);
+
+// Explica por qué no se permite pasar del estado actual al solicitado.
+function mensajeTransicionInvalida(estadoActual, estadoSolicitado, estadoSiguiente) {
+  const indiceActual = ESTADOS.indexOf(estadoActual);
+  const indiceSolicitado = ESTADOS.indexOf(estadoSolicitado);
+
+  if (indiceSolicitado === indiceActual) {
+    return `El pedido ya está en el estado "${estadoActual}". Solo puede pasar a "${estadoSiguiente}".`;
+  }
+  if (indiceSolicitado < indiceActual) {
+    return `No se puede retroceder de estado: el pedido está en "${estadoActual}" y solo puede pasar a "${estadoSiguiente}".`;
+  }
+  return `No se pueden saltear estados: el pedido está en "${estadoActual}" y solo puede pasar a "${estadoSiguiente}".`;
+}
+
+// Avanza el pedido al estado solicitado, que debe ser exactamente el siguiente de la secuencia.
+export async function avanzarEstado(id, datos) {
+  if (!esIdValido(id)) {
+    throw new HttpError(400, 'El id del pedido no es válido.', [
+      { campo: 'id', mensaje: 'El id debe tener 24 caracteres hexadecimales.' },
+    ]);
+  }
+
+  const estadoSolicitado = esObjeto(datos) ? datos.estado : undefined;
+  if (typeof estadoSolicitado !== 'string' || !ESTADOS.includes(estadoSolicitado)) {
+    throw new HttpError(400, 'El estado solicitado no es válido.', [
+      { campo: 'estado', mensaje: `El estado es obligatorio y debe ser uno de: ${ESTADOS.join(', ')}.` },
+    ]);
+  }
+
+  const pedido = await Pedido.findById(id).lean();
+  if (!pedido) {
+    throw new HttpError(404, 'No existe un pedido con ese id.');
+  }
+
+  const estadoActual = pedido.estado;
+  const estadoSiguiente = ESTADOS[ESTADOS.indexOf(estadoActual) + 1] ?? null;
+  const detalles = { estadoActual, estadoSolicitado, estadoSiguiente };
+
+  if (estadoSiguiente === null) {
+    throw new HttpError(409, 'El pedido ya fue entregado y no puede avanzar.', detalles);
+  }
+
+  if (estadoSolicitado !== estadoSiguiente) {
+    throw new HttpError(409, mensajeTransicionInvalida(estadoActual, estadoSolicitado, estadoSiguiente), detalles);
+  }
+
+  // Solo actualiza si el estado sigue siendo el que se leyó. Si otra solicitud lo cambió
+  // en el medio (por ejemplo, dos clics a la vez), no encuentra coincidencia y no salta estados.
+  const actualizado = await Pedido.findOneAndUpdate(
+    { _id: id, estado: estadoActual },
+    { $set: { estado: estadoSolicitado } },
+    { returnDocument: 'after', runValidators: true }
+  ).lean();
+
+  if (!actualizado) {
+    throw new HttpError(
+      409,
+      'El estado del pedido fue modificado por otra solicitud. Volvé a consultarlo.',
+      detalles
+    );
+  }
+
+  return actualizado;
 }
