@@ -123,6 +123,7 @@ Abrir http://localhost:5173 en el navegador.
 | `frontend/` | `npm run build` | Genera la versión de producción en `frontend/dist/` |
 | `frontend/` | `npm run preview` | Sirve localmente la versión de `dist/` |
 | `frontend/` | `npm run lint` | Revisa el código con ESLint |
+| `frontend/` | `npm test` | Ejecuta los tests del frontend |
 
 ## API
 
@@ -225,7 +226,7 @@ Transición de estado inválida (409):
 | Parte | Herramientas | Estado |
 |---|---|---|
 | Backend | **Jest**, **supertest** y **mongodb-memory-server** | Implementados |
-| Frontend | **Vitest** y **React Testing Library** | Pendiente |
+| Frontend | **Vitest** y **React Testing Library** | Implementados |
 
 ### Backend
 
@@ -291,6 +292,34 @@ Las variables creadas con `$env:` existen solo en esa ventana de PowerShell y de
 - Afectan **solo a las dependencias de desarrollo** (Jest): la API (Express y Mongoose) no usa esas librerías y Jest no se ejecuta con la aplicación en funcionamiento.
 - Se mantiene **Jest 30.5.2** (la última versión). La versión que sugiere `npm audit fix --force` (30.4.2) es anterior y no elimina los avisos (quedan 3 de los 4), y no se fuerzan versiones de glob o minimatch con `overrides` porque podrían hacer fallar a Jest.
 - **Deben revisarse cuando Jest publique una actualización** que use glob 14.0.6+ y minimatch 11.0.8+.
+
+### Frontend
+
+```bash
+cd frontend
+npm install
+npm test
+```
+
+Requiere **Node.js 22.22.2 o superior dentro de la versión 22, o 24.15 o superior** (lo exige `jsdom`, que simula el navegador). No hace falta el backend ni el archivo `.env`: la API se simula en cada test y `VITE_API_URL` se define en `vite.config.js` solo para los tests. Los archivos de test no se incluyen en `npm run build`.
+
+**Qué cubren** (123 tests, ubicados junto al código que prueban dentro de `frontend/src/`):
+
+| Archivo | Contenido |
+|---|---|
+| `utils/validaciones.test.js` | Reglas compartidas: texto obligatorio, largo máximo y enteros mayores a cero |
+| `utils/validarProducto.test.js` | Validación del formulario de productos y del cambio de precio |
+| `utils/validarPedido.test.js` | Validación del formulario de pedidos, datos que se envían (solo producto y cantidad), subtotales y total estimado |
+| `utils/estados.test.js` | Orden de los estados, textos legibles y estado siguiente |
+| `utils/formato.test.js` | Formato de precios y fechas |
+| `services/api.test.js` | Solicitudes a la API, errores del backend, falta de conexión y `VITE_API_URL` faltante |
+| `services/servicios.test.js` | Rutas y cuerpos que envían los servicios de productos y pedidos |
+| `hooks/useConsulta.test.jsx` | Carga, error, recarga y respuestas viejas que llegan tarde |
+| `components/FormularioProducto.test.jsx` | Validaciones, alta, nombre repetido (409), errores de conexión y doble clic |
+| `components/ListaProductos.test.jsx` | Carga, vacío, error y cambio de precio (Guardar, Enter, Escape, Cancelar, errores) |
+| `components/FormularioPedido.test.jsx` | Estado del catálogo, total estimado, datos enviados (solo producto y cantidad), errores por ítem y doble clic |
+| `components/ListaPedidos.test.jsx` | Carga, vacío, error, datos del pedido, botón de avance según el estado, errores (409) y doble clic |
+| `App.test.jsx` | Las cuatro secciones de la página y la recarga de los listados de pedidos |
 
 ## Enlaces
 
