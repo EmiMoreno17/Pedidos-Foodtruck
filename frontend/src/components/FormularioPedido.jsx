@@ -4,7 +4,8 @@ import { FilaItem } from './FilaItem.jsx';
 import { Mensaje } from './Mensaje.jsx';
 import { crearPedido } from '../services/pedidosService.js';
 import { formatearPrecio } from '../utils/formato.js';
-import { LARGO_MAXIMO_TEXTO, totalEstimado, validarPedido } from '../utils/validarPedido.js';
+import { LARGO_MAXIMO_TEXTO } from '../utils/validaciones.js';
+import { totalEstimado, validarPedido } from '../utils/validarPedido.js';
 
 // Identificador para la key de React de cada fila (no se envía al backend).
 let ultimoIdItem = 0;

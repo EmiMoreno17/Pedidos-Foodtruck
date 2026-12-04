@@ -2,20 +2,7 @@
 // Los errores usan las mismas claves de campo que devuelve la API
 // (cliente, items, items[0].cantidad, ...) para mostrarlos en el mismo lugar.
 
-export const LARGO_MAXIMO_TEXTO = 50;
-
-const SOLO_DIGITOS = /^\d+$/;
-
-// Convierte el valor de un campo numérico en un entero mayor a cero, o null si no lo es.
-// Solo acepta dígitos: rechaza decimales ("1.5"), negativos ("-2") y notación científica ("1e3").
-export function aEnteroPositivo(valor) {
-  const texto = String(valor ?? '').trim();
-  if (!SOLO_DIGITOS.test(texto)) {
-    return null;
-  }
-  const numero = Number(texto);
-  return Number.isSafeInteger(numero) && numero > 0 ? numero : null;
-}
+import { aEnteroPositivo, validarTexto } from './validaciones.js';
 
 // Subtotal de una fila del formulario, o null si la cantidad o el precio no son válidos.
 export function subtotalItem(item) {
@@ -27,16 +14,6 @@ export function subtotalItem(item) {
 // Vista previa del total: suma solo las filas válidas. El total real lo calcula el backend.
 export function totalEstimado(items) {
   return items.reduce((suma, item) => suma + (subtotalItem(item) ?? 0), 0);
-}
-
-function validarTexto(valor, campo, etiqueta, errores) {
-  const texto = String(valor ?? '').trim();
-  if (texto === '') {
-    errores[campo] = `${etiqueta} es obligatorio.`;
-  } else if (texto.length > LARGO_MAXIMO_TEXTO) {
-    errores[campo] = `${etiqueta} no puede superar los ${LARGO_MAXIMO_TEXTO} caracteres.`;
-  }
-  return texto;
 }
 
 // Recibe los valores del formulario (textos) y devuelve:

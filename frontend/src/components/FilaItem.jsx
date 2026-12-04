@@ -1,6 +1,7 @@
 import { CampoFormulario } from './CampoFormulario.jsx';
 import { formatearPrecio } from '../utils/formato.js';
-import { LARGO_MAXIMO_TEXTO, subtotalItem } from '../utils/validarPedido.js';
+import { LARGO_MAXIMO_TEXTO } from '../utils/validaciones.js';
+import { subtotalItem } from '../utils/validarPedido.js';
 
 // Una fila del formulario: nombre, cantidad y precio unitario de un ítem, con su subtotal.
 // errores: { nombre, cantidad, precioUnitario } con el mensaje de cada campo, si lo hay.
