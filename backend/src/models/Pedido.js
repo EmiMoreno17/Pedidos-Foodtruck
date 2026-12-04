@@ -10,8 +10,15 @@ const enteroPositivo = {
   message: (props) => `El campo ${props.path} debe ser un número entero mayor a cero.`,
 };
 
+// El nombre y el precio unitario se copian del catálogo al crear el pedido (precio aplicado
+// en la compra), para que un cambio posterior en el catálogo no altere el pedido.
 const itemSchema = new mongoose.Schema(
   {
+    // Producto del catálogo. No es obligatorio: los pedidos registrados antes del catálogo no lo tienen.
+    producto: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Producto',
+    },
     nombre: {
       type: String,
       required: [true, 'El nombre del ítem es obligatorio.'],
