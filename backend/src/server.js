@@ -6,7 +6,7 @@ import { conectarDB } from './config/db.js';
 // Si algo falla, informa el motivo y detiene el proceso.
 async function iniciar() {
   try {
-    const { port, mongodbUri } = cargarConfig();
+    const { port, mongodbUri, corsOrigin } = cargarConfig();
     await conectarDB(mongodbUri);
 
     app.listen(port, (error) => {
@@ -15,6 +15,7 @@ async function iniciar() {
         process.exit(1);
       }
       console.log(`Servidor escuchando en el puerto ${port}`);
+      console.log(`CORS habilitado para: ${corsOrigin}`);
     });
   } catch (error) {
     console.error(`No se pudo iniciar el servidor: ${error.message}`);

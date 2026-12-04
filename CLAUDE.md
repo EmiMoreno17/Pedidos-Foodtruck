@@ -219,6 +219,10 @@ después de las historias de usuario. Hasta entonces, cada
 historia se verifica manualmente (solicitudes a la API o prueba
 en pantalla) y se informa el resultado obtenido.
 
+Los tests se desarrollan y ejecutan antes del merge, en la misma
+rama de la funcionalidad (por ejemplo, los del frontend en la
+rama `frontend`).
+
 - Implementar pruebas para los endpoints de negocio.
 - Contemplar los casos exitosos y los casos borde.
 - Implementar pruebas de componentes del frontend.
@@ -237,6 +241,18 @@ en pantalla) y se informa el resultado obtenido.
 - Incluir un archivo `.env.example` con los nombres de las
   variables necesarias y valores de ejemplo.
 - Verificar que `.env` esté incluido en `.gitignore`.
+
+Variables de entorno del proyecto:
+
+| Archivo | Variable | Uso |
+|---|---|---|
+| `backend/.env` | `PORT` | Puerto del servidor (por defecto 3000) |
+| `backend/.env` | `MONGODB_URI` | Cadena de conexión de MongoDB Atlas |
+| `backend/.env` | `CORS_ORIGIN` | Origen del frontend autorizado a consumir la API (por ejemplo, `http://localhost:5173`) |
+| `frontend/.env` | `VITE_API_URL` | URL base de la API (por ejemplo, `http://localhost:3000/api`). No se escribe a mano en el código |
+
+Las variables `VITE_` quedan incluidas en el código que recibe el
+navegador: nunca deben contener secretos.
 
 ## 11. Forma de trabajo con Claude
 
@@ -266,6 +282,18 @@ la arquitectura y las funcionalidades del proyecto.
 
 - Realizar un commit por historia de usuario.
 - No hacer commits sin la aprobación del usuario.
+- La rama principal del proyecto es `master`. No renombrarla.
+- El backend se desarrolló directamente en `master`.
+- El frontend se desarrolla en la rama `frontend`, creada a partir
+  de `master`. Allí se hacen los commits de la etapa base del
+  frontend y de sus historias de usuario.
+- El cambio de backend necesario para el frontend (habilitar CORS)
+  también se hace en la rama `frontend`.
+- Antes del merge, la rama debe tener sus tests desarrollados y
+  ejecutados (ver sección 9).
+- Cuando el frontend esté terminado y el usuario lo apruebe,
+  mergear la rama `frontend` en `master`.
+- No mergear ninguna rama sin la aprobación del usuario.
 
 ## 13. Comandos del proyecto
 
@@ -279,6 +307,13 @@ creado a partir de `backend/.env.example`.
   (se reinicia al guardar cambios).
 - `npm start`: inicia el servidor.
 
-### Frontend
+### Frontend (desde `frontend/`)
 
-Pendiente: se completa cuando exista el proyecto de `frontend/`.
+Requiere un archivo `frontend/.env` creado a partir de
+`frontend/.env.example`, y el backend en funcionamiento.
+
+- `npm install`: instala las dependencias.
+- `npm run dev`: inicia la aplicación en http://localhost:5173.
+- `npm run build`: genera la versión de producción en `dist/`.
+- `npm run lint`: revisa el código con ESLint.
+- `npm run preview`: sirve localmente la versión de `dist/`.
