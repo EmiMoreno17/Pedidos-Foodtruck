@@ -1,9 +1,8 @@
 import mongoose from 'mongoose';
+import { LARGO_MAXIMO_TEXTO } from '../utils/validaciones.js';
 
 // Secuencia de estados del pedido, en el orden en que deben avanzar.
 export const ESTADOS = ['recibido', 'en_preparacion', 'listo', 'entregado'];
-
-export const LARGO_MAXIMO_TEXTO = 50;
 
 // Entero mayor a cero y dentro del rango que JavaScript representa con exactitud.
 const enteroPositivo = {

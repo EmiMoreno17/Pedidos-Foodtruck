@@ -1,18 +1,6 @@
-import Pedido, { ESTADOS, LARGO_MAXIMO_TEXTO } from '../models/Pedido.js';
+import Pedido, { ESTADOS } from '../models/Pedido.js';
 import { HttpError } from '../utils/HttpError.js';
-
-const esObjeto = (valor) => typeof valor === 'object' && valor !== null && !Array.isArray(valor);
-
-// Entero mayor a cero. No acepta números escritos como texto (por ejemplo, "2").
-const esEnteroPositivo = (valor) => Number.isSafeInteger(valor) && valor > 0;
-
-function validarTexto(valor, campo, etiqueta, errores) {
-  if (typeof valor !== 'string' || valor.trim() === '') {
-    errores.push({ campo, mensaje: `${etiqueta} es obligatorio y debe ser un texto.` });
-  } else if (valor.trim().length > LARGO_MAXIMO_TEXTO) {
-    errores.push({ campo, mensaje: `${etiqueta} no puede superar los ${LARGO_MAXIMO_TEXTO} caracteres.` });
-  }
-}
+import { esEnteroPositivo, esIdValido, esObjeto, validarTexto } from '../utils/validaciones.js';
 
 // Revisa todos los datos y devuelve la lista completa de errores encontrados.
 function validarDatosPedido(datos) {
@@ -112,9 +100,6 @@ export async function listarPendientes() {
     .sort({ createdAt: 1, _id: 1 })
     .lean();
 }
-
-// Formato de los ids de MongoDB: 24 caracteres hexadecimales.
-const esIdValido = (id) => typeof id === 'string' && /^[0-9a-fA-F]{24}$/.test(id);
 
 // Explica por qué no se permite pasar del estado actual al solicitado.
 function mensajeTransicionInvalida(estadoActual, estadoSolicitado, estadoSiguiente) {

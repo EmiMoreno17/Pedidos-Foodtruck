@@ -55,6 +55,7 @@ por los siguientes campos:
 
 - cliente
 - items:
+  - producto
   - nombre
   - cantidad
   - precioUnitario
@@ -70,10 +71,11 @@ del pedido.
 | Campo | Tipo | Reglas |
 |---|---|---|
 | `cliente` | texto | Obligatorio. Un único campo con nombre y apellido (por ejemplo, `"Juan Pérez"`). Máximo 50 caracteres. |
-| `items` | lista | Obligatoria. Al menos un ítem. |
-| `items[].nombre` | texto | Obligatorio. Máximo 50 caracteres. |
+| `items` | lista | Obligatoria. Al menos un ítem. Un mismo producto puede aparecer en más de un ítem. |
+| `items[].producto` | referencia | Id del `Producto` del catálogo. Los pedidos registrados antes del catálogo no lo tienen. |
+| `items[].nombre` | texto | Copiado del catálogo al crear el pedido. Máximo 50 caracteres. |
 | `items[].cantidad` | entero | Obligatoria. Número entero mayor a cero. |
-| `items[].precioUnitario` | entero | Obligatorio. Número entero mayor a cero. No se aceptan decimales. |
+| `items[].precioUnitario` | entero | Copiado del catálogo al crear el pedido (precio aplicado en la compra). Número entero mayor a cero. |
 | `total` | entero | Calculado por el backend: suma de `cantidad × precioUnitario`. Sin redondeo, porque todos los valores son enteros. |
 | `estado` | texto | Uno de: `recibido`, `en_preparacion`, `listo`, `entregado`. |
 | `fecha` | fecha | Se usa `createdAt`, generado por las marcas de tiempo automáticas de Mongoose (`timestamps`). |
@@ -81,6 +83,19 @@ del pedido.
 Los estados se guardan con su valor interno (`en_preparacion`).
 El texto para mostrar en pantalla (por ejemplo, "En preparación")
 se define únicamente en el frontend.
+
+## 4.1. Modelo: Producto (catálogo)
+
+| Campo | Tipo | Reglas |
+|---|---|---|
+| `nombre` | texto | Obligatorio. Máximo 50 caracteres. Único sin distinguir mayúsculas ni acentos. |
+| `precio` | entero | Obligatorio. Número entero mayor a cero. |
+| `createdAt` / `updatedAt` | fecha | Marcas de tiempo automáticas de Mongoose. |
+
+El catálogo es la única fuente de verdad de los precios. El nombre y
+el precio de cada producto se copian en el pedido al momento de la
+compra, para que un cambio de precio posterior no altere los pedidos
+ya registrados.
 
 ## 5. Reglas de negocio
 
@@ -97,6 +112,23 @@ Implementar los siguientes endpoints de negocio:
 - Existe un único endpoint de creación (`POST`), que aplica todas
   estas validaciones. No habrá un segundo endpoint de creación
   sin validaciones.
+- Cada ítem se envía como `{ productoId, cantidad }`. El backend
+  obtiene el nombre y el precio de cada producto desde el catálogo
+  en MongoDB y los guarda en el pedido.
+- No confiar en precios, nombres ni totales enviados por el
+  frontend: se ignoran.
+- Si un producto no existe o su id no es válido, rechazar el
+  pedido con 400 indicando el ítem.
+
+### Catálogo de productos
+
+- Registrar productos con nombre y precio válidos (ver 4.1).
+- Rechazar con 409 un nombre que ya exista, sin distinguir
+  mayúsculas ni acentos.
+- Listar los productos ordenados alfabéticamente.
+- Permitir modificar el precio de un producto. La modificación
+  no altera los pedidos ya registrados.
+- No se eliminan ni desactivan productos (no fue solicitado).
 
 ### Avanzar el estado de un pedido
 
@@ -171,7 +203,10 @@ Cada ruta se implementa en la etapa de su historia de usuario.
 | Método y ruta | Uso | Respuestas |
 |---|---|---|
 | `GET /api/health` | Verificar que el servidor está en funcionamiento | 200 `{ "data": { "estado": "ok" } }` |
-| `POST /api/pedidos` | Crear un pedido | 201 creado · 400 datos inválidos |
+| `POST /api/productos` | Registrar un producto (cuerpo: `{ nombre, precio }`) | 201 creado · 400 datos inválidos · 409 nombre repetido |
+| `GET /api/productos` | Listar el catálogo (orden alfabético) | 200 |
+| `PATCH /api/productos/:id` | Modificar el precio (cuerpo: `{ precio }`) | 200 · 400 id o precio inválido · 404 no existe |
+| `POST /api/pedidos` | Crear un pedido (cuerpo: `{ cliente, items: [{ productoId, cantidad }] }`) | 201 creado · 400 datos inválidos o producto inexistente |
 | `GET /api/pedidos` | Listar todos los pedidos | 200 |
 | `GET /api/pedidos/pendientes` | Listar pedidos pendientes | 200 |
 | `PATCH /api/pedidos/:id/estado` | Avanzar el estado (cuerpo: `{ "estado": "<estado destino>" }`) | 200 avanzado · 400 id inválido, estado faltante o inexistente · 404 no existe · 409 transición inválida (saltar, retroceder o pedido ya entregado) o estado modificado por otra solicitud |
@@ -191,6 +226,11 @@ campos no pasaron la validación.
 - Transiciones de estado inválidas (409): `detalles` es un objeto
   `{ "estadoActual", "estadoSolicitado", "estadoSiguiente" }`
   (`estadoSiguiente` es `null` si el pedido ya fue entregado).
+- Nombre de producto repetido (409): `detalles` es una lista de
+  `{ "campo": "nombre", "mensaje": "..." }`, igual que los errores
+  de validación, para mostrarlo junto al campo.
+- `PATCH /api/productos/:id` solo modifica el precio: cualquier otro
+  dato recibido se ignora.
 - Solicitar el mismo estado en el que ya está el pedido también
   es una transición inválida (409).
 

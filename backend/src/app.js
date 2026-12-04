@@ -2,6 +2,7 @@ import express from 'express';
 import cors from 'cors';
 import healthRoutes from './routes/healthRoutes.js';
 import pedidoRoutes from './routes/pedidoRoutes.js';
+import productoRoutes from './routes/productoRoutes.js';
 import { notFound } from './middlewares/notFound.js';
 import { errorHandler } from './middlewares/errorHandler.js';
 
@@ -16,6 +17,7 @@ app.use(express.json());
 
 app.use('/api/health', healthRoutes);
 app.use('/api/pedidos', pedidoRoutes);
+app.use('/api/productos', productoRoutes);
 
 app.use(notFound);
 app.use(errorHandler);
