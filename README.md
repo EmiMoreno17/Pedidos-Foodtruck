@@ -38,6 +38,8 @@ Está pensada para el cajero (carga pedidos), el cocinero (avanza los estados) y
 ```
 ├── backend/                  API REST
 │   ├── .env.example          variables de entorno de ejemplo
+│   ├── jest.config.js        configuración de los tests
+│   ├── tests/                tests de integración (Jest + supertest + MongoDB temporal)
 │   └── src/
 │       ├── config/           lectura de variables de entorno y conexión a MongoDB
 │       ├── models/           esquemas de Mongoose del Pedido y del Producto
@@ -116,6 +118,7 @@ Abrir http://localhost:5173 en el navegador.
 |---|---|---|
 | `backend/` | `npm run dev` | Inicia el servidor y lo reinicia al guardar cambios |
 | `backend/` | `npm start` | Inicia el servidor |
+| `backend/` | `npm test` | Ejecuta los tests del backend |
 | `frontend/` | `npm run dev` | Inicia la aplicación en modo desarrollo |
 | `frontend/` | `npm run build` | Genera la versión de producción en `frontend/dist/` |
 | `frontend/` | `npm run preview` | Sirve localmente la versión de `dist/` |
@@ -219,12 +222,75 @@ Transición de estado inválida (409):
 
 ## Tests
 
-Herramientas definidas:
+| Parte | Herramientas | Estado |
+|---|---|---|
+| Backend | **Jest**, **supertest** y **mongodb-memory-server** | Implementados |
+| Frontend | **Vitest** y **React Testing Library** | Pendiente |
 
-- Backend: **Jest** y **supertest**.
-- Frontend: **Vitest** y **React Testing Library**.
+### Backend
 
-Estado actual: **pendiente**. Los tests se incorporan en la etapa de testing; en ese momento se documentan aquí los comandos para ejecutarlos.
+```bash
+cd backend
+npm install
+npm test
+```
+
+No hace falta el archivo `.env` ni conexión a MongoDB Atlas. **La primera ejecución** descarga el binario de MongoDB (unos 75 MB, requiere internet) y lo guarda en `backend/node_modules/.cache/`; las siguientes funcionan sin conexión.
+
+**Qué cubren** (97 tests de integración, que hacen solicitudes HTTP reales a la API):
+
+| Archivo | Contenido |
+|---|---|
+| `health.test.js` | `/api/health`, CORS y rutas inexistentes (404) |
+| `productos.test.js` | Alta, validaciones, nombres repetidos sin distinguir mayúsculas ni acentos (409), altas simultáneas, listado alfabético y cambio de precio |
+| `pedidos.crear.test.js` | Precios tomados del catálogo, datos falsos enviados por el cliente, productos inexistentes, validaciones y precio guardado ante un cambio posterior del catálogo |
+| `pedidos.listar.test.js` | Orden de los listados, pendientes sin los entregados y pedidos registrados antes del catálogo |
+| `pedidos.estado.test.js` | Secuencia de estados, transiciones inválidas (409), datos inválidos (400), pedido inexistente (404) y dos solicitudes simultáneas |
+| `aislamiento.test.js` | Que los tests no puedan conectarse a Atlas ni a la base real |
+
+#### Base de datos de los tests (aislada de Atlas)
+
+Los tests usan una **instancia temporal de MongoDB** que se crea en la propia computadora con `mongodb-memory-server`:
+
+- **Se inicia** antes de los tests (`tests/setup/globalSetup.js`) y **se detiene** al terminar (`tests/setup/globalTeardown.js`).
+- **Los datos se borran** antes de cada test, así cada caso empieza con la base vacía.
+- **Nunca se conecta a Atlas:** `npm test` no carga `backend/.env`, la variable `MONGODB_URI` se borra antes de cargar la aplicación y cada conexión pasa por un control (`tests/setup/aislamiento.js`) que solo acepta un servidor local (`127.0.0.1`) con la base `foodtruck_test`.
+- **Si la instancia no puede iniciarse**, los tests se detienen con error; no se intenta usar ninguna otra base.
+
+#### Comprobar el aislamiento (PowerShell, desde `backend/`)
+
+Con una cadena de Atlas definida en la terminal, los tests la ignoran y pasan igual:
+
+```powershell
+$env:MONGODB_URI = "mongodb+srv://usuario:clave@falso.mongodb.net/foodtruck"
+npm test
+Remove-Item Env:MONGODB_URI
+```
+
+Si la instancia temporal no puede iniciarse (versión inexistente), Jest se detiene sin ejecutar ningún test:
+
+```powershell
+$env:MONGOMS_VERSION = "99.99.99"
+npm test
+Remove-Item Env:MONGOMS_VERSION
+```
+
+Las variables creadas con `$env:` existen solo en esa ventana de PowerShell y desaparecen al cerrarla; `Remove-Item Env:NOMBRE` las borra sin cerrarla (`Test-Path Env:NOMBRE` debe responder `False`). **Borrá `MONGODB_URI` antes de usar `npm run dev` en la misma ventana:** Node no reemplaza una variable que ya existe con el valor de `.env`.
+
+#### Aviso de `npm audit` (dependencias de desarrollo)
+
+`npm audit` informa 4 avisos de severidad **moderada** en `backend/`, en dos librerías que Jest usa internamente para buscar archivos:
+
+| Aviso | Librería afectada |
+|---|---|
+| [GHSA-3g3m-2fjr-6pw4](https://github.com/advisories/GHSA-3g3m-2fjr-6pw4) | glob 10.5.0 |
+| [GHSA-qxr8-q827-836c](https://github.com/advisories/GHSA-qxr8-q827-836c) | glob 13.0.7 |
+| [GHSA-g3hv-75wg-m249](https://github.com/advisories/GHSA-g3hv-75wg-m249) | minimatch 9.0.9 |
+| [GHSA-c859-jr93-m5j4](https://github.com/advisories/GHSA-c859-jr93-m5j4) | minimatch 9.0.9 y 10.2.6 |
+
+- Afectan **solo a las dependencias de desarrollo** (Jest): la API (Express y Mongoose) no usa esas librerías y Jest no se ejecuta con la aplicación en funcionamiento.
+- Se mantiene **Jest 30.5.2** (la última versión). La versión que sugiere `npm audit fix --force` (30.4.2) es anterior y no elimina los avisos (quedan 3 de los 4), y no se fuerzan versiones de glob o minimatch con `overrides` porque podrían hacer fallar a Jest.
+- **Deben revisarse cuando Jest publique una actualización** que use glob 14.0.6+ y minimatch 11.0.8+.
 
 ## Enlaces
 
