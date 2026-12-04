@@ -335,6 +335,9 @@ la arquitectura y las funcionalidades del proyecto.
   `feature/backend-tests`, creada a partir de `frontend` (que ya
   contiene el catálogo de productos). Con la aprobación del
   usuario, se mergea en `frontend`.
+- Los tests del frontend se desarrollan en la rama
+  `feature/frontend-tests`, creada a partir de `frontend`. Con la
+  aprobación del usuario, se mergea en `frontend`.
 - Antes del merge, la rama debe tener sus tests desarrollados y
   ejecutados (ver sección 9).
 - Cuando el frontend esté terminado y el usuario lo apruebe,
@@ -365,3 +368,6 @@ Requiere un archivo `frontend/.env` creado a partir de
 - `npm run build`: genera la versión de producción en `dist/`.
 - `npm run lint`: revisa el código con ESLint.
 - `npm run preview`: sirve localmente la versión de `dist/`.
+- `npm test`: ejecuta los tests del frontend con Vitest (no usa
+  `.env` ni el backend; requiere Node.js 22.22.2 o superior, o
+  24.15 o superior).
