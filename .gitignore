@@ -8,6 +8,13 @@ node_modules/
 # Permitir archivo de ejemplo
 !.env.example
 
+# Editor (VS Code): se excluyen los ajustes personales de cada persona
+# y se conservan las configuraciones compartidas que sirven a todo el equipo.
+.vscode/*
+!.vscode/extensions.json
+!.vscode/launch.json
+!.vscode/tasks.json
+
 # Archivos del sistema
 .DS_Store
 Thumbs.db

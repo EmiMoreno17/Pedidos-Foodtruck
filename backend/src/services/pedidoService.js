@@ -1,20 +1,12 @@
-import Pedido, { ESTADOS, LARGO_MAXIMO_TEXTO } from '../models/Pedido.js';
+import Pedido, { ESTADOS } from '../models/Pedido.js';
+import Producto from '../models/Producto.js';
 import { HttpError } from '../utils/HttpError.js';
+import { esEnteroPositivo, esIdValido, esObjeto, validarTexto } from '../utils/validaciones.js';
 
-const esObjeto = (valor) => typeof valor === 'object' && valor !== null && !Array.isArray(valor);
+const MENSAJE_DATOS_INVALIDOS = 'Los datos del pedido no son válidos.';
 
-// Entero mayor a cero. No acepta números escritos como texto (por ejemplo, "2").
-const esEnteroPositivo = (valor) => Number.isSafeInteger(valor) && valor > 0;
-
-function validarTexto(valor, campo, etiqueta, errores) {
-  if (typeof valor !== 'string' || valor.trim() === '') {
-    errores.push({ campo, mensaje: `${etiqueta} es obligatorio y debe ser un texto.` });
-  } else if (valor.trim().length > LARGO_MAXIMO_TEXTO) {
-    errores.push({ campo, mensaje: `${etiqueta} no puede superar los ${LARGO_MAXIMO_TEXTO} caracteres.` });
-  }
-}
-
-// Revisa todos los datos y devuelve la lista completa de errores encontrados.
+// Revisa la forma de los datos (sin consultar la base) y devuelve la lista completa de errores.
+// Solo se toman cliente, productoId y cantidad: nombres, precios y total enviados se ignoran.
 function validarDatosPedido(datos) {
   if (!esObjeto(datos)) {
     return [
@@ -40,12 +32,17 @@ function validarDatosPedido(datos) {
     if (!esObjeto(item)) {
       errores.push({
         campo: base,
-        mensaje: 'Cada ítem debe ser un objeto con nombre, cantidad y precio unitario.',
+        mensaje: 'Cada ítem debe ser un objeto con productoId y cantidad.',
       });
       return;
     }
 
-    validarTexto(item.nombre, `${base}.nombre`, 'El nombre del ítem', errores);
+    if (!esIdValido(item.productoId)) {
+      errores.push({
+        campo: `${base}.productoId`,
+        mensaje: 'El producto es obligatorio y su id debe tener 24 caracteres hexadecimales.',
+      });
+    }
 
     if (!esEnteroPositivo(item.cantidad)) {
       errores.push({
@@ -53,39 +50,59 @@ function validarDatosPedido(datos) {
         mensaje: 'La cantidad debe ser un número entero mayor a cero.',
       });
     }
-
-    if (!esEnteroPositivo(item.precioUnitario)) {
-      errores.push({
-        campo: `${base}.precioUnitario`,
-        mensaje: 'El precio unitario debe ser un número entero mayor a cero.',
-      });
-    }
   });
 
   return errores;
+}
+
+// Arma los ítems del pedido con el nombre y el precio actuales de cada producto del catálogo.
+// Busca todos los productos en una sola consulta; si alguno no existe, rechaza el pedido indicando el ítem.
+async function armarItemsDesdeCatalogo(itemsRecibidos) {
+  const ids = [...new Set(itemsRecibidos.map((item) => item.productoId.toLowerCase()))];
+  const productos = await Producto.find({ _id: { $in: ids } }).lean();
+  const productosPorId = new Map(productos.map((producto) => [producto._id.toString(), producto]));
+
+  const errores = [];
+  const items = itemsRecibidos.map((item, indice) => {
+    const producto = productosPorId.get(item.productoId.toLowerCase());
+    if (!producto) {
+      errores.push({
+        campo: `items[${indice}].productoId`,
+        mensaje: 'No existe un producto con ese id.',
+      });
+      return null;
+    }
+    return {
+      producto: producto._id,
+      nombre: producto.nombre,
+      cantidad: item.cantidad,
+      precioUnitario: producto.precio,
+    };
+  });
+
+  if (errores.length > 0) {
+    throw new HttpError(400, MENSAJE_DATOS_INVALIDOS, errores);
+  }
+  return items;
 }
 
 function calcularTotal(items) {
   return items.reduce((suma, item) => suma + item.cantidad * item.precioUnitario, 0);
 }
 
-// Crea un pedido a partir de los datos recibidos.
-// Solo se toman cliente e ítems: el total, el estado y la fecha los define el backend.
+// Crea un pedido a partir del cliente y de los productos y cantidades recibidos.
+// El nombre y el precio de cada ítem salen del catálogo; el total, el estado y la fecha los define el backend.
 export async function crearPedido(datos) {
   const errores = validarDatosPedido(datos);
   if (errores.length > 0) {
-    throw new HttpError(400, 'Los datos del pedido no son válidos.', errores);
+    throw new HttpError(400, MENSAJE_DATOS_INVALIDOS, errores);
   }
 
-  const items = datos.items.map(({ nombre, cantidad, precioUnitario }) => ({
-    nombre: nombre.trim(),
-    cantidad,
-    precioUnitario,
-  }));
+  const items = await armarItemsDesdeCatalogo(datos.items);
 
   const total = calcularTotal(items);
   if (!Number.isSafeInteger(total)) {
-    throw new HttpError(400, 'Los datos del pedido no son válidos.', [
+    throw new HttpError(400, MENSAJE_DATOS_INVALIDOS, [
       { campo: 'items', mensaje: 'El total del pedido supera el máximo permitido.' },
     ]);
   }
@@ -112,9 +129,6 @@ export async function listarPendientes() {
     .sort({ createdAt: 1, _id: 1 })
     .lean();
 }
-
-// Formato de los ids de MongoDB: 24 caracteres hexadecimales.
-const esIdValido = (id) => typeof id === 'string' && /^[0-9a-fA-F]{24}$/.test(id);
 
 // Explica por qué no se permite pasar del estado actual al solicitado.
 function mensajeTransicionInvalida(estadoActual, estadoSolicitado, estadoSiguiente) {

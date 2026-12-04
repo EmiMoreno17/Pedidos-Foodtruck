@@ -55,6 +55,7 @@ por los siguientes campos:
 
 - cliente
 - items:
+  - producto
   - nombre
   - cantidad
   - precioUnitario
@@ -70,10 +71,11 @@ del pedido.
 | Campo | Tipo | Reglas |
 |---|---|---|
 | `cliente` | texto | Obligatorio. Un único campo con nombre y apellido (por ejemplo, `"Juan Pérez"`). Máximo 50 caracteres. |
-| `items` | lista | Obligatoria. Al menos un ítem. |
-| `items[].nombre` | texto | Obligatorio. Máximo 50 caracteres. |
+| `items` | lista | Obligatoria. Al menos un ítem. Un mismo producto puede aparecer en más de un ítem. |
+| `items[].producto` | referencia | Id del `Producto` del catálogo. Los pedidos registrados antes del catálogo no lo tienen. |
+| `items[].nombre` | texto | Copiado del catálogo al crear el pedido. Máximo 50 caracteres. |
 | `items[].cantidad` | entero | Obligatoria. Número entero mayor a cero. |
-| `items[].precioUnitario` | entero | Obligatorio. Número entero mayor a cero. No se aceptan decimales. |
+| `items[].precioUnitario` | entero | Copiado del catálogo al crear el pedido (precio aplicado en la compra). Número entero mayor a cero. |
 | `total` | entero | Calculado por el backend: suma de `cantidad × precioUnitario`. Sin redondeo, porque todos los valores son enteros. |
 | `estado` | texto | Uno de: `recibido`, `en_preparacion`, `listo`, `entregado`. |
 | `fecha` | fecha | Se usa `createdAt`, generado por las marcas de tiempo automáticas de Mongoose (`timestamps`). |
@@ -81,6 +83,19 @@ del pedido.
 Los estados se guardan con su valor interno (`en_preparacion`).
 El texto para mostrar en pantalla (por ejemplo, "En preparación")
 se define únicamente en el frontend.
+
+## 4.1. Modelo: Producto (catálogo)
+
+| Campo | Tipo | Reglas |
+|---|---|---|
+| `nombre` | texto | Obligatorio. Máximo 50 caracteres. Único sin distinguir mayúsculas ni acentos. |
+| `precio` | entero | Obligatorio. Número entero mayor a cero. |
+| `createdAt` / `updatedAt` | fecha | Marcas de tiempo automáticas de Mongoose. |
+
+El catálogo es la única fuente de verdad de los precios. El nombre y
+el precio de cada producto se copian en el pedido al momento de la
+compra, para que un cambio de precio posterior no altere los pedidos
+ya registrados.
 
 ## 5. Reglas de negocio
 
@@ -97,6 +112,23 @@ Implementar los siguientes endpoints de negocio:
 - Existe un único endpoint de creación (`POST`), que aplica todas
   estas validaciones. No habrá un segundo endpoint de creación
   sin validaciones.
+- Cada ítem se envía como `{ productoId, cantidad }`. El backend
+  obtiene el nombre y el precio de cada producto desde el catálogo
+  en MongoDB y los guarda en el pedido.
+- No confiar en precios, nombres ni totales enviados por el
+  frontend: se ignoran.
+- Si un producto no existe o su id no es válido, rechazar el
+  pedido con 400 indicando el ítem.
+
+### Catálogo de productos
+
+- Registrar productos con nombre y precio válidos (ver 4.1).
+- Rechazar con 409 un nombre que ya exista, sin distinguir
+  mayúsculas ni acentos.
+- Listar los productos ordenados alfabéticamente.
+- Permitir modificar el precio de un producto. La modificación
+  no altera los pedidos ya registrados.
+- No se eliminan ni desactivan productos (no fue solicitado).
 
 ### Avanzar el estado de un pedido
 
@@ -171,7 +203,10 @@ Cada ruta se implementa en la etapa de su historia de usuario.
 | Método y ruta | Uso | Respuestas |
 |---|---|---|
 | `GET /api/health` | Verificar que el servidor está en funcionamiento | 200 `{ "data": { "estado": "ok" } }` |
-| `POST /api/pedidos` | Crear un pedido | 201 creado · 400 datos inválidos |
+| `POST /api/productos` | Registrar un producto (cuerpo: `{ nombre, precio }`) | 201 creado · 400 datos inválidos · 409 nombre repetido |
+| `GET /api/productos` | Listar el catálogo (orden alfabético) | 200 |
+| `PATCH /api/productos/:id` | Modificar el precio (cuerpo: `{ precio }`) | 200 · 400 id o precio inválido · 404 no existe |
+| `POST /api/pedidos` | Crear un pedido (cuerpo: `{ cliente, items: [{ productoId, cantidad }] }`) | 201 creado · 400 datos inválidos o producto inexistente |
 | `GET /api/pedidos` | Listar todos los pedidos | 200 |
 | `GET /api/pedidos/pendientes` | Listar pedidos pendientes | 200 |
 | `PATCH /api/pedidos/:id/estado` | Avanzar el estado (cuerpo: `{ "estado": "<estado destino>" }`) | 200 avanzado · 400 id inválido, estado faltante o inexistente · 404 no existe · 409 transición inválida (saltar, retroceder o pedido ya entregado) o estado modificado por otra solicitud |
@@ -191,6 +226,11 @@ campos no pasaron la validación.
 - Transiciones de estado inválidas (409): `detalles` es un objeto
   `{ "estadoActual", "estadoSolicitado", "estadoSiguiente" }`
   (`estadoSiguiente` es `null` si el pedido ya fue entregado).
+- Nombre de producto repetido (409): `detalles` es una lista de
+  `{ "campo": "nombre", "mensaje": "..." }`, igual que los errores
+  de validación, para mostrarlo junto al campo.
+- `PATCH /api/productos/:id` solo modifica el precio: cualquier otro
+  dato recibido se ignora.
 - Solicitar el mismo estado en el que ya está el pedido también
   es una transición inválida (409).
 
@@ -211,13 +251,19 @@ campos no pasaron la validación.
 
 Herramientas:
 
-- Backend: Jest y supertest.
+- Backend: Jest, supertest y mongodb-memory-server (instancia
+  temporal de MongoDB, aislada de Atlas: los tests nunca se
+  conectan a la base real).
 - Frontend: Vitest y React Testing Library.
 
 Las pruebas automáticas se implementan en una etapa final,
 después de las historias de usuario. Hasta entonces, cada
 historia se verifica manualmente (solicitudes a la API o prueba
 en pantalla) y se informa el resultado obtenido.
+
+Los tests se desarrollan y ejecutan antes del merge, en la misma
+rama de la funcionalidad (por ejemplo, los del frontend en la
+rama `frontend`).
 
 - Implementar pruebas para los endpoints de negocio.
 - Contemplar los casos exitosos y los casos borde.
@@ -237,6 +283,18 @@ en pantalla) y se informa el resultado obtenido.
 - Incluir un archivo `.env.example` con los nombres de las
   variables necesarias y valores de ejemplo.
 - Verificar que `.env` esté incluido en `.gitignore`.
+
+Variables de entorno del proyecto:
+
+| Archivo | Variable | Uso |
+|---|---|---|
+| `backend/.env` | `PORT` | Puerto del servidor (por defecto 3000) |
+| `backend/.env` | `MONGODB_URI` | Cadena de conexión de MongoDB Atlas |
+| `backend/.env` | `CORS_ORIGIN` | Origen del frontend autorizado a consumir la API (por ejemplo, `http://localhost:5173`) |
+| `frontend/.env` | `VITE_API_URL` | URL base de la API (por ejemplo, `http://localhost:3000/api`). No se escribe a mano en el código |
+
+Las variables `VITE_` quedan incluidas en el código que recibe el
+navegador: nunca deben contener secretos.
 
 ## 11. Forma de trabajo con Claude
 
@@ -266,6 +324,25 @@ la arquitectura y las funcionalidades del proyecto.
 
 - Realizar un commit por historia de usuario.
 - No hacer commits sin la aprobación del usuario.
+- La rama principal del proyecto es `master`. No renombrarla.
+- El backend se desarrolló directamente en `master`.
+- El frontend se desarrolla en la rama `frontend`, creada a partir
+  de `master`. Allí se hacen los commits de la etapa base del
+  frontend y de sus historias de usuario.
+- El cambio de backend necesario para el frontend (habilitar CORS)
+  también se hace en la rama `frontend`.
+- Los tests del backend se desarrollan en la rama
+  `feature/backend-tests`, creada a partir de `frontend` (que ya
+  contiene el catálogo de productos). Con la aprobación del
+  usuario, se mergea en `frontend`.
+- Los tests del frontend se desarrollan en la rama
+  `feature/frontend-tests`, creada a partir de `frontend`. Con la
+  aprobación del usuario, se mergea en `frontend`.
+- Antes del merge, la rama debe tener sus tests desarrollados y
+  ejecutados (ver sección 9).
+- Cuando el frontend esté terminado y el usuario lo apruebe,
+  mergear la rama `frontend` en `master`.
+- No mergear ninguna rama sin la aprobación del usuario.
 
 ## 13. Comandos del proyecto
 
@@ -278,7 +355,19 @@ creado a partir de `backend/.env.example`.
 - `npm run dev`: inicia el servidor en modo desarrollo
   (se reinicia al guardar cambios).
 - `npm start`: inicia el servidor.
+- `npm test`: ejecuta los tests del backend con una instancia
+  temporal de MongoDB (no usa `.env` ni Atlas).
 
-### Frontend
+### Frontend (desde `frontend/`)
 
-Pendiente: se completa cuando exista el proyecto de `frontend/`.
+Requiere un archivo `frontend/.env` creado a partir de
+`frontend/.env.example`, y el backend en funcionamiento.
+
+- `npm install`: instala las dependencias.
+- `npm run dev`: inicia la aplicación en http://localhost:5173.
+- `npm run build`: genera la versión de producción en `dist/`.
+- `npm run lint`: revisa el código con ESLint.
+- `npm run preview`: sirve localmente la versión de `dist/`.
+- `npm test`: ejecuta los tests del frontend con Vitest (no usa
+  `.env` ni el backend; requiere Node.js 22.22.2 o superior, o
+  24.15 o superior).
