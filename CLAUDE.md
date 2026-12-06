@@ -48,6 +48,12 @@ Puntos de entrada del backend:
   MongoDB una vez por instancia (con `await` de nivel superior) y
   recién después exporta la app de `src/app.js`. No se usa
   `vercel.json`.
+- Vercel elige la entrada por orden de nombre (`app`, `index`,
+  `server`, `src/app`, `src/index`, `src/server`) y solo acepta un
+  archivo que importe `express` directamente. Por eso `index.js`
+  incluye `import 'express';`; sin esa línea, Vercel usaría
+  `src/app.js` y la API funcionaría sin conexión a MongoDB. Lo
+  comprueba `tests/entradaVercel.deteccion.test.js`.
 
 ### Frontend
 

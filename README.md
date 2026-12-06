@@ -239,7 +239,7 @@ npm test
 
 No hace falta el archivo `.env` ni conexión a MongoDB Atlas. **La primera ejecución** descarga el binario de MongoDB (unos 75 MB, requiere internet) y lo guarda en `backend/node_modules/.cache/`; las siguientes funcionan sin conexión.
 
-**Qué cubren** (104 tests de integración, que hacen solicitudes HTTP reales a la API):
+**Qué cubren** (106 tests: de integración, que hacen solicitudes HTTP reales a la API, y de la entrada en Vercel):
 
 | Archivo | Contenido |
 |---|---|
@@ -247,6 +247,7 @@ No hace falta el archivo `.env` ni conexión a MongoDB Atlas. **La primera ejecu
 | `health.conexion.test.js` | `/api/health` responde 200 con la base conectada y 503 sin conexión |
 | `entradaVercel.test.js` | `index.js` (entrada en Vercel): exporta la app recién con la conexión abierta y atiende solicitudes |
 | `entradaVercel.configuracion.test.js` | `index.js` sin `MONGODB_URI`: falla con un mensaje claro |
+| `entradaVercel.deteccion.test.js` | Con la misma regla que Vercel (orden de archivos y que importen `express`), la entrada elegida es `index.js` y no `src/app.js` |
 | `productos.test.js` | Alta, validaciones, nombres repetidos sin distinguir mayúsculas ni acentos (409), altas simultáneas, listado alfabético y cambio de precio |
 | `pedidos.crear.test.js` | Precios tomados del catálogo, datos falsos enviados por el cliente, productos inexistentes, validaciones y precio guardado ante un cambio posterior del catálogo |
 | `pedidos.listar.test.js` | Orden de los listados, pendientes sin los entregados y pedidos registrados antes del catálogo |
@@ -336,7 +337,8 @@ La aplicación se publica en **Vercel** como **dos proyectos** creados desde est
 
 ### Cómo funciona el backend en Vercel
 
-- Vercel detecta Express y busca la entrada entre varios nombres de archivo (`index.js`, `src/app.js`, `src/server.js`, entre otros); en su lista, `index.js` aparece antes que los de `src/`. **`backend/index.js`** es la entrada prevista para producción (se confirma en el log del primer deploy): valida las variables, se conecta a MongoDB, espera los índices y recién entonces exporta la app de `src/app.js`. Hasta que la conexión está lista, la API no atiende solicitudes.
+- Vercel detecta Express y busca la entrada entre varios nombres de archivo, en este orden: `app`, `index`, `server`, `src/app`, `src/index` y `src/server` (`.js` y otras extensiones). **Solo acepta un archivo cuyo código importe `express` directamente** y se queda con el primero que lo cumpla. Por eso `backend/index.js` incluye `import 'express';`: sin esa línea, Vercel elegiría `src/app.js`, que no abre la conexión con MongoDB (la API funcionaría, pero `/api/health` respondería 503 y las consultas fallarían a los 10 s). Como `src/app.js` también importa `express`, el log del build muestra `Multiple entrypoints found: index.js, src/app.js. Using index.js.`, que confirma la entrada elegida. El test `entradaVercel.deteccion.test.js` reproduce esa regla.
+- **`backend/index.js`**, la entrada de producción, valida las variables, se conecta a MongoDB, espera los índices y recién entonces exporta la app de `src/app.js`. Hasta que la conexión está lista, la API no atiende solicitudes.
 - La conexión se abre **una vez por instancia** y la comparten todas las solicitudes que atiende esa instancia; no se abre una conexión por solicitud.
 - `src/server.js` (con `app.listen`) se sigue usando en desarrollo (`npm run dev` y `npm start`).
 - No hace falta `vercel.json`: Express define todas las rutas.
@@ -383,7 +385,7 @@ Producción usa **Node.js 24.x**:
 
 1. **Atlas:** crear el usuario de producción y permitir `0.0.0.0/0` (ver arriba).
 2. **Proyecto backend:** en Vercel, *Add New → Project*, importar este repositorio, *Root Directory* `backend` (Vercel detecta Express). Cargar `MONGODB_URI`, `MONGOMS_DISABLE_POSTINSTALL` y, por ahora, `CORS_ORIGIN` con un valor provisorio. Desplegar.
-3. **Revisar el log del deploy del backend:** que la entrada sea `index.js`, Node.js 24.x, el mensaje `Mongodb-Memory-Server* postinstall skipped` y ningún error al cargar `index.js`.
+3. **Revisar el log del deploy del backend:** el aviso `Multiple entrypoints found: index.js, src/app.js. Using index.js.`, Node.js 24.x, el mensaje `Mongodb-Memory-Server* postinstall skipped` y ningún error al cargar `index.js`.
 4. **Verificar la API:** `https://<proyecto-backend>.vercel.app/api/health` → `{"data":{"estado":"ok"}}` y `/api/productos` → `{"data":[]}` (base nueva y vacía).
 5. **Proyecto frontend:** importar el mismo repositorio con *Root Directory* `frontend` (Vercel detecta Vite), Node.js 24.x y `VITE_API_URL`. Desplegar.
 6. **Cerrar CORS:** poner la URL del frontend en `CORS_ORIGIN` del backend y hacer *Redeploy* del backend.
