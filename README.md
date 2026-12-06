@@ -418,7 +418,7 @@ Decisiones tomadas dentro del alcance académico del proyecto. No son problemas 
 - Repositorio: https://github.com/EmiMoreno17/Pedidos-Foodtruck
 - Backend (API) en Vercel: https://pedidos-foodtruck.vercel.app — usa la base `foodtruck_produccion` de MongoDB Atlas.
 - Health check: https://pedidos-foodtruck.vercel.app/api/health
-- Frontend en Vercel: **pendiente de verificación.** La URL del deploy actual requiere iniciar sesión en Vercel; se publicará aquí el dominio de producción del proyecto frontend.
+- Frontend en Vercel (aplicación): https://pedidos-foodtruck-frontend.vercel.app
 
 ## Problemas conocidos
 

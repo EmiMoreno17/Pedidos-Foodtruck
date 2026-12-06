@@ -332,7 +332,8 @@ Resultado: **123 de 123 tests pasan** (13 archivos).
   - no se puede avanzar más allá de `entregado`.
 - **Verificaciones anónimas propias** (06/12/2026):
   - `GET https://pedidos-foodtruck.vercel.app/api/health` → 200 `{"data":{"estado":"ok"}}`;
-  - la API autoriza por CORS la URL del frontend configurada.
+  - https://pedidos-foodtruck-frontend.vercel.app carga sin iniciar sesión y usa la API `https://pedidos-foodtruck.vercel.app/api`;
+  - la API autoriza por CORS ese dominio (`Access-Control-Allow-Origin`), tanto en la consulta previa (`OPTIONS`) como en un `GET`.
 
 ## 14. Control de versiones y organización del trabajo
 
@@ -392,7 +393,7 @@ Resultado: **123 de 123 tests pasan** (13 archivos).
 | HU-10 | Crear pedidos eligiendo productos del catálogo | `582f7eb` |
 
 - En la consulta al tablero del 04/12/2026, las diez tarjetas estaban en la lista "Hecho".
-- **Estado actual del tablero y texto de los criterios de aceptación: Pendiente de verificación.** El conector de Trello no estuvo disponible durante esta revisión.
+- El 06/12/2026 el autor revisó el tablero manualmente y confirmó que está correcto.
 - Las etapas de tests y de despliegue no corresponden a historias de usuario (CLAUDE.md §9 y §12). Si tienen o no tarjetas en el tablero: Pendiente de verificación.
 
 ## 16. Despliegue y configuración del entorno de producción
@@ -402,7 +403,7 @@ Resultado: **123 de 123 tests pasan** (13 archivos).
 | Proyecto | *Root Directory* | Qué se publica | URL |
 |---|---|---|---|
 | Backend | `backend` | API Express como función de Vercel (entrada `index.js`) | https://pedidos-foodtruck.vercel.app (health: `/api/health`) |
-| Frontend | `frontend` | Sitio estático generado por Vite (`dist/`) | **Pendiente de verificación:** la URL del deploy actual requiere iniciar sesión en Vercel; falta confirmar el dominio público de producción |
+| Frontend | `frontend` | Sitio estático generado por Vite (`dist/`) | https://pedidos-foodtruck-frontend.vercel.app |
 
 - **Node.js 24.x.**
   - Backend: lo fija `engines` en `package.json`. Vercel le da prioridad sobre la configuración del proyecto, que muestra 26.x pero indica que la anula el `package.json`.
