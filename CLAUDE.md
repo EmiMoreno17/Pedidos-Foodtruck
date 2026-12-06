@@ -276,9 +276,9 @@ después de las historias de usuario. Hasta entonces, cada
 historia se verifica manualmente (solicitudes a la API o prueba
 en pantalla) y se informa el resultado obtenido.
 
-Los tests se desarrollan y ejecutan antes del merge, en la misma
-rama de la funcionalidad (por ejemplo, los del frontend en la
-rama `frontend`).
+Los tests se desarrollan y ejecutan antes del merge, en una rama
+propia (los del backend en `feature/backend-tests` y los del
+frontend en `feature/frontend-tests`, ver sección 12).
 
 - Implementar pruebas para los endpoints de negocio.
 - Contemplar los casos exitosos y los casos borde.
@@ -377,6 +377,10 @@ la arquitectura y las funcionalidades del proyecto.
   rama `feature/deploy-vercel`, creada a partir de `master` (que ya
   contiene la versión final integrada). Con la aprobación del
   usuario, se mergea en `master`.
+- La corrección de la entrada de Express en Vercel (`index.js`
+  importa `express`) se hizo en la rama `fix/entrada-vercel`,
+  creada a partir de `master`. Con la aprobación del usuario, se
+  mergeó en `master`.
 - Antes del merge, la rama debe tener sus tests desarrollados y
   ejecutados (ver sección 9).
 - Cuando el frontend esté terminado y el usuario lo apruebe,

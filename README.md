@@ -57,7 +57,8 @@ Está pensada para el cajero (carga pedidos), el cocinero (avanza los estados) y
 │       ├── services/         todas las llamadas HTTP a la API
 │       ├── hooks/            carga de datos con estados de carga y error
 │       ├── components/       componentes de React
-│       └── utils/            textos de los estados y formatos de precio y fecha
+│       ├── utils/            textos de los estados y formatos de precio y fecha
+│       └── test/             configuración de los tests (los tests están junto a cada archivo)
 └── CLAUDE.md                 reglas y decisiones del proyecto
 ```
 
@@ -139,7 +140,7 @@ URL base: `http://localhost:3000/api`
 | `POST /pedidos` | Crear un pedido | `{ cliente, items: [{ productoId, cantidad }] }` | 201 creado · 400 datos inválidos o producto inexistente |
 | `GET /pedidos` | Listar todos los pedidos (del más nuevo al más antiguo) | — | 200 |
 | `GET /pedidos/pendientes` | Listar los pedidos no entregados (del más antiguo al más nuevo) | — | 200 |
-| `PATCH /pedidos/:id/estado` | Avanzar al estado siguiente | `{ estado: "<estado siguiente>" }` | 200 · 400 id o estado inválido · 404 no existe · 409 transición inválida |
+| `PATCH /pedidos/:id/estado` | Avanzar al estado siguiente | `{ estado: "<estado siguiente>" }` | 200 · 400 id o estado inválido · 404 no existe · 409 transición inválida o estado modificado por otra solicitud |
 
 ### Reglas del catálogo de productos
 
@@ -285,17 +286,19 @@ Las variables creadas con `$env:` existen solo en esa ventana de PowerShell y de
 
 #### Aviso de `npm audit` (dependencias de desarrollo)
 
-`npm audit` informa 4 avisos de severidad **moderada** en `backend/`, en dos librerías que Jest usa internamente para buscar archivos:
+`npm audit` informa **5 avisos de severidad moderada** en `backend/` (18 paquetes afectados en el árbol de dependencias), en dos librerías que Jest usa internamente para buscar archivos:
 
 | Aviso | Librería afectada |
 |---|---|
 | [GHSA-3g3m-2fjr-6pw4](https://github.com/advisories/GHSA-3g3m-2fjr-6pw4) | glob 10.5.0 |
 | [GHSA-qxr8-q827-836c](https://github.com/advisories/GHSA-qxr8-q827-836c) | glob 13.0.7 |
+| [GHSA-c6wh-w8c3-cv3g](https://github.com/advisories/GHSA-c6wh-w8c3-cv3g) | glob 10.5.0 y 13.0.7 |
 | [GHSA-g3hv-75wg-m249](https://github.com/advisories/GHSA-g3hv-75wg-m249) | minimatch 9.0.9 |
 | [GHSA-c859-jr93-m5j4](https://github.com/advisories/GHSA-c859-jr93-m5j4) | minimatch 9.0.9 y 10.2.6 |
 
-- Afectan **solo a las dependencias de desarrollo** (Jest): la API (Express y Mongoose) no usa esas librerías y Jest no se ejecuta con la aplicación en funcionamiento.
-- Se mantiene **Jest 30.5.2** (la última versión). La versión que sugiere `npm audit fix --force` (30.4.2) es anterior y no elimina los avisos (quedan 3 de los 4), y no se fuerzan versiones de glob o minimatch con `overrides` porque podrían hacer fallar a Jest.
+- Afectan **solo a las dependencias de desarrollo** (Jest): `npm audit --omit=dev` no informa vulnerabilidades en las dependencias de producción del backend, y el frontend no tiene avisos. La API (Express y Mongoose) no usa esas librerías y Jest no se ejecuta con la aplicación en funcionamiento.
+- El aviso `GHSA-c6wh-w8c3-cv3g` apareció después de la primera revisión, que había informado 4.
+- Se mantiene **Jest 30.5.2** (la última versión). La versión que sugiere `npm audit fix --force` (30.4.2) es anterior y, cuando se evaluó, no eliminaba los avisos. Tampoco se fuerzan versiones de glob o minimatch con `overrides`, porque podrían hacer fallar a Jest.
 - **Deben revisarse cuando Jest publique una actualización** que use glob 14.0.6+ y minimatch 11.0.8+.
 
 ### Frontend
@@ -399,10 +402,23 @@ Producción usa **Node.js 24.x**:
 
 Los deploys de prueba (*Preview*) del frontend tienen otra URL, que no coincide con `CORS_ORIGIN`: no pueden usar la API de producción.
 
+## Seguridad y limitaciones conocidas
+
+Decisiones tomadas dentro del alcance académico del proyecto. No son problemas corregidos: describen cómo funciona hoy la aplicación.
+
+- **Sin autenticación ni autorización.** La API no identifica a quien la usa: cualquier persona que conozca la URL del backend puede registrar productos, cambiar precios, crear pedidos y avanzar estados. No fue un requisito del proyecto.
+- **CORS no reemplaza la autenticación.** El backend solo autoriza al frontend configurado en `CORS_ORIGIN`, lo que impide que otros sitios web usen la API desde el navegador. Pero CORS lo aplica el navegador: no impide las solicitudes hechas con otras herramientas (por ejemplo, `curl`).
+- **Acceso de red de MongoDB Atlas abierto (`0.0.0.0/0`).** Las funciones de Vercel no tienen una IP fija, así que Atlas acepta conexiones desde cualquier dirección. El acceso a los datos queda protegido por el usuario y la contraseña de la base.
+- **Usuario de producción con permisos mínimos.** El usuario que usa el backend en Vercel tiene el rol `readWrite` solo sobre la base `foodtruck_produccion`: no puede leer ni modificar otras bases del cluster (como `foodtruck`, la de desarrollo) ni administrar usuarios.
+- **Credenciales fuera del repositorio.** La cadena de conexión se carga solo en `backend/.env` (desarrollo) y en las variables de entorno de Vercel (producción). Los archivos `.env` están excluidos por `.gitignore`.
+- **Errores internos sin detalles.** Ante un error no previsto, la API responde 500 con un mensaje genérico; el detalle queda solo en los registros del servidor.
+
 ## Enlaces
 
 - Repositorio: https://github.com/EmiMoreno17/Pedidos-Foodtruck
-- Despliegue: pendiente.
+- Backend (API) en Vercel: https://pedidos-foodtruck.vercel.app — usa la base `foodtruck_produccion` de MongoDB Atlas.
+- Health check: https://pedidos-foodtruck.vercel.app/api/health
+- Frontend en Vercel: **pendiente de verificación.** La URL del deploy actual requiere iniciar sesión en Vercel; se publicará aquí el dominio de producción del proyecto frontend.
 
 ## Problemas conocidos
 
