@@ -40,6 +40,15 @@ Organizar el código utilizando las siguientes capas:
 - `models/`: modelos y esquemas de Mongoose.
 - `config/`: configuración y conexión con la base de datos.
 
+Puntos de entrada del backend:
+
+- `src/server.js`: desarrollo (`npm run dev` / `npm start`). Conecta
+  con MongoDB y después hace `app.listen()`.
+- `index.js` (raíz de `backend/`): producción en Vercel. Conecta con
+  MongoDB una vez por instancia (con `await` de nivel superior) y
+  recién después exporta la app de `src/app.js`. No se usa
+  `vercel.json`.
+
 ### Frontend
 
 Organizar los componentes y funcionalidades de React de manera
@@ -202,7 +211,7 @@ Cada ruta se implementa en la etapa de su historia de usuario.
 
 | Método y ruta | Uso | Respuestas |
 |---|---|---|
-| `GET /api/health` | Verificar que el servidor está en funcionamiento | 200 `{ "data": { "estado": "ok" } }` |
+| `GET /api/health` | Verificar que el servidor está en funcionamiento y conectado a MongoDB | 200 `{ "data": { "estado": "ok" } }` · 503 sin conexión con la base de datos |
 | `POST /api/productos` | Registrar un producto (cuerpo: `{ nombre, precio }`) | 201 creado · 400 datos inválidos · 409 nombre repetido |
 | `GET /api/productos` | Listar el catálogo (orden alfabético) | 200 |
 | `PATCH /api/productos/:id` | Modificar el precio (cuerpo: `{ precio }`) | 200 · 400 id o precio inválido · 404 no existe |
@@ -296,6 +305,26 @@ Variables de entorno del proyecto:
 Las variables `VITE_` quedan incluidas en el código que recibe el
 navegador: nunca deben contener secretos.
 
+### Producción (Vercel)
+
+Dos proyectos de Vercel desde el mismo repositorio: *Root Directory*
+`backend` y `frontend`. Las variables se cargan en Vercel, nunca en
+el repositorio.
+
+| Proyecto | Variable | Uso |
+|---|---|---|
+| Backend | `MONGODB_URI` | Cadena de Atlas de un usuario con rol `readWrite` solo sobre la base `foodtruck_produccion` (independiente de `foodtruck`, la de desarrollo). Sensible |
+| Backend | `CORS_ORIGIN` | URL pública del frontend en Vercel |
+| Backend | `MONGOMS_DISABLE_POSTINSTALL` | `1`: evita descargar MongoDB (solo para tests) al instalar |
+| Frontend | `VITE_API_URL` | URL pública del backend con `/api`. Se incluye al compilar: cambiarla exige un nuevo deploy |
+
+- Atlas permite `0.0.0.0/0` en *Network Access* porque Vercel no
+  tiene IP fija.
+- Los datos de desarrollo no se copian a producción. El catálogo
+  inicial se carga desde la interfaz publicada.
+- Node.js 24.x en ambos proyectos (backend: `engines` en
+  `package.json`; frontend: configuración del proyecto en Vercel).
+
 ## 11. Forma de trabajo con Claude
 
 Los criterios de aceptación de cada historia están en la
@@ -338,6 +367,10 @@ la arquitectura y las funcionalidades del proyecto.
 - Los tests del frontend se desarrollan en la rama
   `feature/frontend-tests`, creada a partir de `frontend`. Con la
   aprobación del usuario, se mergea en `frontend`.
+- La adaptación para el despliegue en Vercel se desarrolla en la
+  rama `feature/deploy-vercel`, creada a partir de `master` (que ya
+  contiene la versión final integrada). Con la aprobación del
+  usuario, se mergea en `master`.
 - Antes del merge, la rama debe tener sus tests desarrollados y
   ejecutados (ver sección 9).
 - Cuando el frontend esté terminado y el usuario lo apruebe,
@@ -348,8 +381,8 @@ la arquitectura y las funcionalidades del proyecto.
 
 ### Backend (desde `backend/`)
 
-Requiere Node.js 22.9 o superior y un archivo `backend/.env`
-creado a partir de `backend/.env.example`.
+Requiere Node.js 24 (la versión de producción) y un archivo
+`backend/.env` creado a partir de `backend/.env.example`.
 
 - `npm install`: instala las dependencias.
 - `npm run dev`: inicia el servidor en modo desarrollo

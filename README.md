@@ -26,7 +26,7 @@ Está pensada para el cajero (carga pedidos), el cocinero (avanza los estados) y
 
 ## Requisitos previos
 
-- **Node.js 22.9 o superior** (incluye npm). Verificar con `node --version`.
+- **Node.js 24.15 o superior dentro de la versión 24** (incluye npm), la misma versión que usa el despliegue en Vercel. Verificar con `node --version`.
 - **Una cuenta de MongoDB Atlas** con:
   - un cluster creado;
   - un **usuario de base de datos** (*Security → Database Access*) con permiso de lectura y escritura. No es el mismo usuario con el que se inicia sesión en Atlas;
@@ -38,6 +38,7 @@ Está pensada para el cajero (carga pedidos), el cocinero (avanza los estados) y
 ```
 ├── backend/                  API REST
 │   ├── .env.example          variables de entorno de ejemplo
+│   ├── index.js              entrada de la API en Vercel (producción)
 │   ├── jest.config.js        configuración de los tests
 │   ├── tests/                tests de integración (Jest + supertest + MongoDB temporal)
 │   └── src/
@@ -49,7 +50,7 @@ Está pensada para el cajero (carga pedidos), el cocinero (avanza los estados) y
 │       ├── middlewares/      ruta inexistente (404) y manejo central de errores
 │       ├── utils/            error con código HTTP y validaciones compartidas
 │       ├── app.js            configuración de Express
-│       └── server.js         conexión a la base e inicio del servidor
+│       └── server.js         conexión a la base e inicio del servidor (desarrollo)
 ├── frontend/                 interfaz web
 │   ├── .env.example          variables de entorno de ejemplo
 │   └── src/
@@ -131,7 +132,7 @@ URL base: `http://localhost:3000/api`
 
 | Método y ruta | Uso | Cuerpo | Respuestas |
 |---|---|---|---|
-| `GET /health` | Verificar que el servidor funciona | — | 200 |
+| `GET /health` | Verificar que el servidor funciona y está conectado a MongoDB | — | 200 · 503 sin conexión con la base de datos |
 | `POST /productos` | Registrar un producto en el catálogo | `{ nombre, precio }` | 201 creado · 400 datos inválidos · 409 nombre repetido |
 | `GET /productos` | Listar el catálogo (orden alfabético) | — | 200 |
 | `PATCH /productos/:id` | Modificar el precio de un producto | `{ precio }` | 200 · 400 id o precio inválido · 404 no existe |
@@ -238,11 +239,14 @@ npm test
 
 No hace falta el archivo `.env` ni conexión a MongoDB Atlas. **La primera ejecución** descarga el binario de MongoDB (unos 75 MB, requiere internet) y lo guarda en `backend/node_modules/.cache/`; las siguientes funcionan sin conexión.
 
-**Qué cubren** (97 tests de integración, que hacen solicitudes HTTP reales a la API):
+**Qué cubren** (104 tests de integración, que hacen solicitudes HTTP reales a la API):
 
 | Archivo | Contenido |
 |---|---|
 | `health.test.js` | `/api/health`, CORS y rutas inexistentes (404) |
+| `health.conexion.test.js` | `/api/health` responde 200 con la base conectada y 503 sin conexión |
+| `entradaVercel.test.js` | `index.js` (entrada en Vercel): exporta la app recién con la conexión abierta y atiende solicitudes |
+| `entradaVercel.configuracion.test.js` | `index.js` sin `MONGODB_URI`: falla con un mensaje claro |
 | `productos.test.js` | Alta, validaciones, nombres repetidos sin distinguir mayúsculas ni acentos (409), altas simultáneas, listado alfabético y cambio de precio |
 | `pedidos.crear.test.js` | Precios tomados del catálogo, datos falsos enviados por el cliente, productos inexistentes, validaciones y precio guardado ante un cambio posterior del catálogo |
 | `pedidos.listar.test.js` | Orden de los listados, pendientes sin los entregados y pedidos registrados antes del catálogo |
@@ -321,9 +325,81 @@ Requiere **Node.js 22.22.2 o superior dentro de la versión 22, o 24.15 o superi
 | `components/ListaPedidos.test.jsx` | Carga, vacío, error, datos del pedido, botón de avance según el estado, errores (409) y doble clic |
 | `App.test.jsx` | Las cuatro secciones de la página y la recarga de los listados de pedidos |
 
+## Despliegue en Vercel
+
+La aplicación se publica en **Vercel** como **dos proyectos** creados desde este mismo repositorio, y usa una base de producción propia en el mismo cluster de MongoDB Atlas.
+
+| Proyecto en Vercel | *Root Directory* | Qué publica |
+|---|---|---|
+| Backend | `backend` | La API Express como una función de Vercel. La entrada es `backend/index.js` |
+| Frontend | `frontend` | El sitio estático que genera Vite (`npm run build` → `dist/`) |
+
+### Cómo funciona el backend en Vercel
+
+- Vercel detecta Express y busca la entrada entre varios nombres de archivo (`index.js`, `src/app.js`, `src/server.js`, entre otros); en su lista, `index.js` aparece antes que los de `src/`. **`backend/index.js`** es la entrada prevista para producción (se confirma en el log del primer deploy): valida las variables, se conecta a MongoDB, espera los índices y recién entonces exporta la app de `src/app.js`. Hasta que la conexión está lista, la API no atiende solicitudes.
+- La conexión se abre **una vez por instancia** y la comparten todas las solicitudes que atiende esa instancia; no se abre una conexión por solicitud.
+- `src/server.js` (con `app.listen`) se sigue usando en desarrollo (`npm run dev` y `npm start`).
+- No hace falta `vercel.json`: Express define todas las rutas.
+
+### Base de datos de producción (MongoDB Atlas)
+
+**1. Usuario exclusivo para producción.** En *Security → Database Access* → **Add New Database User**:
+
+1. *Authentication Method*: **Password**. Usuario, por ejemplo, `foodtruck_api_produccion`, con **Autogenerate Secure Password**. Guardar la contraseña en un lugar seguro.
+2. *Database User Privileges*: **no** elegir ningún rol general (*Atlas admin*, *Read and write to any database*, *Only read any database*).
+3. **Specific Privileges → Add Specific Privilege**: rol **`readWrite`**, base **`foodtruck_produccion`**, colección vacía (todas las de esa base).
+4. **Restrict Access to Specific Clusters**: activado, solo el cluster del proyecto.
+5. *Temporary User*: desactivado → **Add User**.
+
+Con `readWrite` sobre `foodtruck_produccion` el usuario puede leer y escribir documentos y crear colecciones e índices (lo que necesita la API al iniciar), pero no puede entrar a otras bases (como `foodtruck`, la de desarrollo), listar las bases del cluster ni administrar usuarios.
+
+**2. Acceso de red.** Las funciones de Vercel no tienen una IP fija, así que en *Security → Network Access* hay que permitir **`0.0.0.0/0`**. Atlas envía un correo de alerta por esta regla. El acceso queda protegido por el usuario y la contraseña de la base.
+
+**3. Cadena de conexión.** En *Connect → Drivers*, copiar la cadena de ese usuario y escribir **`/foodtruck_produccion`** antes del `?`. Ese valor se carga **solo** en Vercel; nunca en el repositorio.
+
+La base `foodtruck_produccion` se crea sola: en el primer inicio, la API crea las colecciones vacías y el índice de nombre único de los productos. No se copian datos de desarrollo.
+
+### Variables de entorno en Vercel
+
+Se cargan en cada proyecto, en *Settings → Environment Variables*, para los entornos *Production* y *Preview*. Un cambio de variable se aplica recién en el **siguiente deploy** (*Redeploy*).
+
+| Proyecto | Variable | Valor |
+|---|---|---|
+| Backend | `MONGODB_URI` | Cadena del usuario de producción, con la base `foodtruck_produccion`. Marcarla como **sensible** |
+| Backend | `CORS_ORIGIN` | URL pública del frontend, sin barra final (por ejemplo, `https://<proyecto-frontend>.vercel.app`) |
+| Backend | `MONGOMS_DISABLE_POSTINSTALL` | `1`. Evita que la instalación descargue MongoDB (unos 75 MB), que solo se usa en los tests. No es obligatoria: si la descarga falla, la instalación no falla |
+| Frontend | `VITE_API_URL` | URL pública del backend con `/api` (por ejemplo, `https://<proyecto-backend>.vercel.app/api`). Vite la incluye en el código **al compilar**: después de cambiarla hay que volver a desplegar el frontend. No es secreta: el navegador la ve |
+
+`PORT` no se usa en Vercel.
+
+### Versión de Node.js
+
+Producción usa **Node.js 24.x**:
+
+- **Backend:** lo fija `"engines": { "node": "24.x" }` en `backend/package.json` (Vercel le da prioridad sobre la configuración del proyecto).
+- **Frontend:** se elige en *Settings → Build and Deployment → Node.js Version* → **24.x**.
+
+### Pasos del despliegue
+
+1. **Atlas:** crear el usuario de producción y permitir `0.0.0.0/0` (ver arriba).
+2. **Proyecto backend:** en Vercel, *Add New → Project*, importar este repositorio, *Root Directory* `backend` (Vercel detecta Express). Cargar `MONGODB_URI`, `MONGOMS_DISABLE_POSTINSTALL` y, por ahora, `CORS_ORIGIN` con un valor provisorio. Desplegar.
+3. **Revisar el log del deploy del backend:** que la entrada sea `index.js`, Node.js 24.x, el mensaje `Mongodb-Memory-Server* postinstall skipped` y ningún error al cargar `index.js`.
+4. **Verificar la API:** `https://<proyecto-backend>.vercel.app/api/health` → `{"data":{"estado":"ok"}}` y `/api/productos` → `{"data":[]}` (base nueva y vacía).
+5. **Proyecto frontend:** importar el mismo repositorio con *Root Directory* `frontend` (Vercel detecta Vite), Node.js 24.x y `VITE_API_URL`. Desplegar.
+6. **Cerrar CORS:** poner la URL del frontend en `CORS_ORIGIN` del backend y hacer *Redeploy* del backend.
+7. **Cargar el catálogo inicial** desde la sección «Productos» del sitio publicado.
+8. **Prueba integral** en el sitio publicado:
+   - crear un pedido (con un nombre de cliente que lo identifique como prueba) y comprobar que el total lo calcula el servidor;
+   - verlo en «Todos los pedidos» (primero) y en «Pedidos pendientes»;
+   - avanzarlo hasta «Entregado» y comprobar que un doble clic no saltea estados y que un pedido entregado no tiene botón para avanzar;
+   - revisar que la consola del navegador no muestre errores de CORS;
+   - en Atlas, comprobar que los datos están en `foodtruck_produccion` y que `foodtruck` no cambió.
+
+Los deploys de prueba (*Preview*) del frontend tienen otra URL, que no coincide con `CORS_ORIGIN`: no pueden usar la API de producción.
+
 ## Enlaces
 
-- Repositorio: pendiente.
+- Repositorio: https://github.com/EmiMoreno17/Pedidos-Foodtruck
 - Despliegue: pendiente.
 
 ## Problemas conocidos

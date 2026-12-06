@@ -10,3 +10,9 @@ export async function conectarDB(uri) {
   // los productos) antes de atender solicitudes. Si un índice no se puede crear, falla el inicio.
   await Promise.all(Object.values(mongoose.models).map((modelo) => modelo.init()));
 }
+
+// Indica si la conexión con MongoDB está abierta en este momento (la usa /api/health).
+// Consulta el estado que mantiene el driver: no hace una solicitud a la base.
+export function hayConexionDB() {
+  return mongoose.connection.readyState === mongoose.ConnectionStates.connected;
+}
